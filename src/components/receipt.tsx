@@ -3,12 +3,13 @@ import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { feeFor, policy } from "@/content/policy";
-import { findVariant, fmtDuration, fmtPrice } from "@/content/services";
+import { findVariant, fmtPrice } from "@/content/services";
+import { shortDuration } from "@/lib/format";
 import type { Payment } from "@/lib/api";
-import { c, font } from "@/theme";
+import { c } from "@/theme";
 import { Logo } from "./logo";
 import { Sticker } from "./sticker";
-import { Body, DashLine, Display, Italic, Label, Poster } from "./ui";
+import { Accent, Body, DashLine, Display, Label } from "./ui";
 
 function Torn({ width, flip }: { width: number; flip?: boolean }) {
   const n = Math.max(1, Math.round(width / 16));
@@ -25,9 +26,9 @@ const Rule = () => <DashLine style={{ marginVertical: 16 }} />;
 
 const Line = ({ label, value }: { label: string; value: string }) => (
   <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 10 }}>
-    <Label size={11}>{label}</Label>
+    <Label>{label}</Label>
     <DashLine dots style={{ flex: 1, minWidth: 12, marginBottom: 4 }} />
-    <Body size={14} selectable style={{ fontFamily: font.semi, maxWidth: "65%", textAlign: "right" }}>{value}</Body>
+    <Body size={14} weight="semi" selectable style={{ maxWidth: "65%", textAlign: "right" }}>{value}</Body>
   </View>
 );
 
@@ -56,14 +57,14 @@ export function Receipt({ serviceId, when, reference, payment = "due", heading =
         <Logo size={40} />
         <Label size={11} color={c.rose} style={{ marginTop: 14 }}>{heading}</Label>
         <Rule />
-        <Display size={28}>{v.name}</Display>
+        <Display size={26}>{v.name}</Display>
         <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v.collection.title}</Body>
-        <Line label="Duration" value={fmtDuration(v.mins)} />
+        <Line label="Duration" value={shortDuration(v.mins)} />
         <Line label="When" value={when} />
         {reference && <Line label="Ref" value={reference} />}
         <Rule />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 }}>
-          <Poster size={30} color={c.ink}>Price</Poster>
+          <Display size={22}>Price</Display>
           <Display size={v.price ? 34 : 24} color={c.rose}>{fmtPrice(v.price)}</Display>
         </View>
         {fee > 0 ? (
@@ -71,18 +72,18 @@ export function Receipt({ serviceId, when, reference, payment = "due", heading =
             <Line label="Booking fee" value={`$${fee} · ${feeNote[payment]}`} />
             <Line label="Pay later" value={v.price === null ? "Set by Yuwa" : `$${v.price - fee}`} />
           </>
-        ) : <Body size={12} style={{ fontFamily: font.semi, textAlign: "right" }}>No booking fee</Body>}
+        ) : <Body size={12} weight="semi" style={{ textAlign: "right" }}>No booking fee</Body>}
         <Rule />
-        <Body size={12} color={c.muted} style={{ textAlign: "center" }}>
+        <Body size={12} leading={1.5} color={c.muted} style={{ textAlign: "center" }}>
           {fee > 0 ? `Fee refunded if you cancel ${policy.freeChangeHours} hours or more before. ` : ""}A 15% surcharge applies on public holidays. Final price is confirmed by Yuwa.
         </Body>
         <Rule />
         <Barcode />
-        <Italic style={{ textAlign: "center", fontSize: 18, marginTop: 10 }}>See you in the chair</Italic>
+        <Body size={18} style={{ textAlign: "center", marginTop: 10 }}><Accent>See you in the chair</Accent></Body>
       </View>
       {width > 0 && <Torn width={width} flip />}
       <View style={{ position: "absolute", right: -6, top: -34 }}>
-        <Sticker kind={v.collection.slug === "makeup" ? "makeup" : "braid"} size={104} />
+        <Sticker kind={v.collection.slug === "makeup" ? "makeup" : "braid"} size={100} />
       </View>
     </View>
   );

@@ -1,17 +1,20 @@
-import Svg, { Path } from "react-native-svg";
+import { Animated } from "react-native";
 import { useStore } from "@/lib/store";
-import { c } from "@/theme";
+import { c, shadow } from "@/theme";
+import { Icon } from "./icon";
+import { usePop } from "./motion";
 import { Press } from "./ui";
 
-export function Heart({ id, title }: { id: string; title: string }) {
+/** Saves a look. Swells when it fills. */
+export function Heart({ id, title, size = 36, lifted }: { id: string; title: string; size?: number; lifted?: boolean }) {
   const { saved, toggleSaved } = useStore();
   const on = saved.includes(id);
+  const scale = usePop(on);
   return (
-    <Press onPress={() => toggleSaved(id)} accessibilityLabel={`${on ? "Remove" : "Save"} ${title}`} accessibilityState={{ selected: on }}
-      style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: on ? c.rose : c.porcelain, alignItems: "center", justifyContent: "center" }}>
-      <Svg width={22} height={22} viewBox="0 0 24 24">
-        <Path d="M12 20s-8-4.8-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 9c0 6.2-8 11-8 11Z" fill={on ? c.white : "none"} stroke={on ? c.white : c.rose} strokeWidth={2} />
-      </Svg>
+    <Press onPress={() => toggleSaved(id)} sink={0.85} hitSlop={(48 - size) / 2} accessibilityLabel={`${on ? "Remove" : "Save"} ${title}`} accessibilityState={{ selected: on }}>
+      <Animated.View style={[{ width: size, height: size, borderRadius: size / 2, backgroundColor: on ? c.rose : "rgba(255,252,253,0.92)", alignItems: "center", justifyContent: "center", transform: [{ scale }] }, lifted && { boxShadow: shadow.soft }]}>
+        <Icon name="heart" size={size / 2} color={on ? c.white : c.rose} filled={on} />
+      </Animated.View>
     </Press>
   );
 }

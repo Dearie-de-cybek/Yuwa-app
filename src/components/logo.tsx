@@ -1,6 +1,6 @@
 import { View } from "react-native";
 import Svg, { Circle, Path } from "react-native-svg";
-import { c, font } from "@/theme";
+import { c } from "@/theme";
 import { Label, Poster } from "./ui";
 
 /** Two strands meet as a Y and braid down the stem. Same drawing as the website logo. `inverted` suits pink grounds. */
@@ -19,8 +19,8 @@ export function Logo({ light = false, size = 44 }: { light?: boolean; size?: num
     <View accessible accessibilityLabel="Yuwa Hair World" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
       <Mark size={size} />
       <View>
-        <Poster size={size * 0.82} color={light ? c.white : c.rose} style={{ lineHeight: size * 0.98, fontFamily: font.poster }}>Yuwa</Poster>
-        <Label size={size * 0.19} color={light ? c.butter : c.berry} style={{ letterSpacing: size * 0.06 }}>Hair World</Label>
+        <Poster size={size * 0.82} color={light ? c.white : c.rose} style={{ lineHeight: size * 0.94, includeFontPadding: false }}>Yuwa</Poster>
+        <Label size={size * 0.2} color={light ? c.butter : c.berry} style={{ letterSpacing: size * 0.055, marginTop: -size * 0.08, includeFontPadding: false }}>Hair World</Label>
       </View>
     </View>
   );

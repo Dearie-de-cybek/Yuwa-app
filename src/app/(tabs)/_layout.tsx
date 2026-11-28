@@ -1,15 +1,13 @@
 import { Redirect } from "expo-router";
 import { Tabs } from "expo-router/js-tabs";
 import { useEffect } from "react";
-import { Icon, type IconName } from "@/components/icon";
+import { TabBar } from "@/components/tab-bar";
 import { useStore } from "@/lib/store";
 import { useVisitSync } from "@/lib/use-visit-sync";
 import { isUpcoming } from "@/lib/visits";
-import { c, font } from "@/theme";
+import { c } from "@/theme";
 
-const tabs: [name: string, title: string, icon: IconName][] = [
-  ["index", "Home", "home"], ["lookbook", "Looks", "heart"], ["book", "Book", "plus"], ["visits", "Visits", "receipt"], ["profile", "Profile", "user"],
-];
+const tabs: [name: string, title: string][] = [["index", "Home"], ["lookbook", "Looks"], ["book", "Book"], ["visits", "Visits"], ["profile", "Profile"]];
 
 export default function TabsLayout() {
   const { visits, ready, onboarded, reminders } = useStore();
@@ -23,21 +21,9 @@ export default function TabsLayout() {
   if (!onboarded) return <Redirect href="/welcome" />;
 
   return (
-    <Tabs screenOptions={{
-      headerShown: false,
-      tabBarHideOnKeyboard: true,
-      tabBarActiveTintColor: c.rose,
-      tabBarInactiveTintColor: c.muted,
-      tabBarStyle: { backgroundColor: c.white, borderTopColor: c.blush },
-      tabBarLabelStyle: { fontFamily: font.bold, fontSize: 10, textTransform: "uppercase", letterSpacing: 0.6 },
-      sceneStyle: { backgroundColor: c.porcelain },
-    }}>
-      {tabs.map(([name, title, icon]) => (
-        <Tabs.Screen key={name} name={name} options={{
-          title,
-          tabBarIcon: ({ color }) => <Icon name={icon} color={color} />,
-          ...(name === "visits" && { tabBarBadge: upcoming.length || undefined, tabBarBadgeStyle: { backgroundColor: c.rose, color: c.white } }),
-        }} />
+    <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, animation: "fade", sceneStyle: { backgroundColor: c.porcelain } }}>
+      {tabs.map(([name, title]) => (
+        <Tabs.Screen key={name} name={name} options={{ title, ...(name === "visits" && { tabBarBadge: upcoming.length || undefined }) }} />
       ))}
     </Tabs>
   );

@@ -1,13 +1,15 @@
 // One booking: what happens next comes first, then the prep list, then the receipt.
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, View } from "react-native";
-import { StatusPill, card } from "@/components/blocks";
+import { Check, Notice, Progress, StatusPill, card } from "@/components/blocks";
+import { Icon } from "@/components/icon";
+import { Enter } from "@/components/motion";
 import { Receipt } from "@/components/receipt";
 import { Screen, goBack } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
-import { Body, Button, Display, Italic, Label, Press } from "@/components/ui";
+import { Accent, Body, Button, Display, Press } from "@/components/ui";
 import { policy } from "@/content/policy";
 import { findVariant } from "@/content/services";
 import { site } from "@/content/site";
@@ -17,7 +19,7 @@ import { useStore, type Visit } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
 import { useVisitSync } from "@/lib/use-visit-sync";
 import { isUpcoming } from "@/lib/visits";
-import { c, font } from "@/theme";
+import { c } from "@/theme";
 
 const contactLine = site.phone ? `Call ${site.phone}` : site.email ? `Email ${site.email}` : "Contact Yuwa";
 
@@ -29,10 +31,10 @@ function outcome(v: Visit) {
 }
 
 export default function VisitScreen() {
-  const { ref } = useLocalSearchParams<{ ref: string }>();
+  const { ref, action } = useLocalSearchParams<{ ref: string; action?: string }>();
   const { visits, ready } = useStore();
   const visit = visits.find((v) => v.ref === ref);
-  if (visit) return <Detail key={visit.ref} visit={visit} />;
+  if (visit) return <Detail key={visit.ref} visit={visit} startMoving={action === "move"} />;
   return (
     <Screen title="Your booking" back={goBack} standalone>
       {ready && <Body>That booking isn&apos;t saved on this phone.</Body>}
@@ -40,7 +42,7 @@ export default function VisitScreen() {
   );
 }
 
-function Detail({ visit }: { visit: Visit }) {
+function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) {
   const { togglePrep, removeVisit } = useStore();
   const { apply, refresh } = useVisitSync();
   const [mode, setMode] = useState<"view" | "move" | "cancel">("view");
@@ -77,107 +79,129 @@ function Detail({ visit }: { visit: Visit }) {
   const openMove = () => run(async () => {
     setDays(null); setDate(null); setTime(null);
     const r = await getBooking(visit.ref, visit.token, true);
-    await apply(visit, r.booking); setDays(r.days ?? {}); setDate(Object.keys(r.days ?? {})[0] ?? null);
+    await apply(visit, r.booking); setDays(r.days ?? {}); setDate(Object.keys(r.days ?? {}).sort()[0] ?? null);
     if (r.booking.canReschedule) setMode("move");
   });
   const move = () => run(async () => {
     const r = await changeBooking(visit.ref, visit.token, { action: "reschedule", date: date!, time: time! });
     await apply(visit, r.booking); setMode("view"); setMsg("Done. Your booking has moved.");
   });
+  // "Reschedule" on the visits list lands here and goes straight to new times.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!startMoving || started.current) return;
+    started.current = true;
+    openMove();
+  }, [startMoving]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!v) return <Screen title="Your booking" back={goBack} standalone><Body>This service is no longer listed. {contactLine}.</Body></Screen>;
 
+  const dock = (children: React.ReactNode) => <View style={[card, { borderRadius: 28, padding: 12, gap: 8 }]}>{children}</View>;
   const footer =
-    mode === "cancel" ? (
+    mode === "cancel" ? dock(
       <>
         <Button title={busy ? "Cancelling…" : "Yes, cancel booking"} disabled={busy} onPress={cancel} />
         <Button tone="blush" title="Keep booking" disabled={busy} onPress={() => setMode("view")} />
-      </>
-    ) : mode === "move" ? (
+      </>,
+    ) : mode === "move" ? dock(
       <>
         <Button title={date && time ? `Move to ${prettyDate(date)}, ${t12(time)}` : "Tap a new start time"} disabled={busy || !date || !time} onPress={move} />
         <Button tone="blush" title="Keep current time" onPress={() => setMode("view")} />
-      </>
-    ) : visit.status === "pending" ? (
-      <>
-        {visit.checkoutUrl && <Button title={`Pay $${visit.fee} to confirm`} disabled={busy} onPress={pay} />}
-        <Button tone="blush" title="I've paid, check again" disabled={busy} onPress={() => run(() => refresh(visit))} />
-      </>
-    ) : !upcoming ? (
-      <Button title="Book again" onPress={() => router.navigate({ pathname: "/book", params: { service: String(visit.serviceId) } })} />
+      </>,
+    ) : !upcoming && visit.status !== "pending" ? dock(
+      <Button title="Book again" arrow onPress={() => router.navigate({ pathname: "/book", params: { service: String(visit.serviceId) } })} />,
     ) : undefined;
+
+  const prep = v.collection.prep;
+  const done = prep.filter((p) => visit.prepDone.includes(p)).length;
+  const next = visit.status === "pending" ? `Next: pay the $${visit.fee} booking fee. Your time is held for a short while.`
+    : visit.status !== "confirmed" ? outcome(visit)
+    : upcoming ? (done === prep.length ? "You're all set. See you in the chair." : "Next: tick off your prep list before you come.")
+    : "This appointment has passed.";
 
   return (
     <Screen title={mode === "move" ? "New time" : mode === "cancel" ? "Cancel booking" : "Your booking"} subtitle={`Ref ${visit.ref}`}
-      back={mode === "view" ? goBack : () => setMode("view")} footer={footer} standalone>
-      {!!msg && <Body selectable accessibilityRole="alert" style={{ backgroundColor: c.butter, padding: 14, borderRadius: 18 }}>{msg}</Body>}
+      back={mode === "view" ? goBack : () => setMode("view")} footer={footer} footerSpace={mode === "view" ? 80 : 136} standalone>
+      {!!msg && <Notice key={msg} icon="info">{msg}</Notice>}
       {busy && <ActivityIndicator color={c.rose} accessibilityLabel="Working" />}
 
       {mode === "view" && (
         <>
-          <View style={[card, { backgroundColor: c.blush, gap: 8 }]}>
+          <Enter style={[card, { padding: 20, gap: 10 }]}>
             <StatusPill status={!upcoming && visit.status === "confirmed" ? "done" : visit.status} />
-            <Display size={28}>{prettyDate(visit.date)}, {t12(visit.time)}</Display>
-            <Body size={14}>{v.collection.title}: {v.name}</Body>
-            <Body size={14} style={{ fontFamily: font.semi }}>
-              {visit.status === "pending" ? `Next: pay the $${visit.fee} booking fee. Your time is held for a short while.`
-                : visit.status !== "confirmed" ? outcome(visit)
-                : upcoming ? "Next: tick off your prep list before you come."
-                : "This appointment has passed."}
-            </Body>
-          </View>
+            <Display>{prettyDate(visit.date)}, <Accent>{t12(visit.time)}</Accent></Display>
+            <Body size={14} color={c.muted}>{v.collection.title}: {v.name}</Body>
+            {visit.status === "pending" && (
+              <View style={{ gap: 8, marginTop: 6 }}>
+                {visit.checkoutUrl && <Button title={`Pay $${visit.fee} to confirm`} arrow disabled={busy} onPress={pay} />}
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <Button tone="blush" title="Check payment" disabled={busy} onPress={() => run(() => refresh(visit))} style={{ flex: 1 }} />
+                  <Button tone="blush" title="Release time" disabled={busy} onPress={() => { setMsg(""); setMode("cancel"); }} style={{ flex: 1 }} />
+                </View>
+              </View>
+            )}
+            {upcoming && visit.status === "confirmed" && (visit.canReschedule || visit.canCancel) && (
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 6 }}>
+                {visit.canReschedule && <Button title="Reschedule" icon="reschedule" disabled={busy} onPress={openMove} style={{ flex: 1 }} />}
+                {visit.canCancel && <Button tone="blush" title="Cancel" onPress={() => { setMsg(""); setMode("cancel"); }} style={{ flex: 1 }} />}
+              </View>
+            )}
+            {upcoming && visit.status === "confirmed" && !visit.canReschedule && (
+              <Body size={12} color={c.muted}>Online rescheduling is available once, {policy.freeChangeHours} hours or more before. {contactLine} with your reference for other changes.</Body>
+            )}
+          </Enter>
 
-          {visit.status === "pending" && <Button tone="blush" title="Release this time" disabled={busy} onPress={() => setMode("cancel")} />}
+          <Notice key={next}>{next}</Notice>
 
           {upcoming && visit.status === "confirmed" && (
-            <>
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                {visit.canReschedule && <View style={{ flex: 1 }}><Button title="Reschedule" disabled={busy} onPress={openMove} /></View>}
-                {visit.canCancel && <View style={{ flex: 1 }}><Button tone="blush" title="Cancel" onPress={() => { setMsg(""); setMode("cancel"); }} /></View>}
+            <Enter index={2} style={[card, { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 8 }]}>
+              <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
+                <Display size={22}>Your <Accent>prep</Accent></Display>
+                <Body size={13} weight="bold" color={c.rose} accessibilityLiveRegion="polite">{done} of {prep.length}</Body>
               </View>
-              {!visit.canReschedule && <Body size={12} color={c.muted}>Online rescheduling is available once, {policy.freeChangeHours} hours or more before. {contactLine} with your reference for other changes.</Body>}
-              <View style={[card, { gap: 8 }]}>
-                <Display size={24}>Your <Italic>prep</Italic> · {visit.prepDone.length}/{v.collection.prep.length}</Display>
-                <Body size={12} color={c.muted}>{visit.reminderId ? "Reminder set on this phone." : "No reminder set for this booking."}</Body>
-                {v.collection.prep.map((p) => {
-                  const on = visit.prepDone.includes(p);
-                  return (
-                    <Press key={p} onPress={() => togglePrep(visit.ref, p)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-                      style={{ flexDirection: "row", gap: 12, paddingVertical: 4, minHeight: 44 }}>
-                      <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.rose, backgroundColor: on ? c.rose : "transparent", alignItems: "center", justifyContent: "center" }}>
-                        {on && <Label size={11} color={c.white}>✓</Label>}
-                      </View>
-                      <Body size={14} color={on ? c.muted : c.ink} style={{ flex: 1, textDecorationLine: on ? "line-through" : "none" }}>{p}</Body>
-                    </Press>
-                  );
-                })}
+              <Progress value={prep.length ? done / prep.length : 0} style={{ marginBottom: 10 }} />
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
+                <Icon name="bell" size={14} color={c.muted} />
+                <Body size={12} color={c.muted}>{visit.reminderId ? "Reminder set for the day before" : "No reminder set for this booking"}</Body>
               </View>
-            </>
+              {prep.map((p) => {
+                const on = visit.prepDone.includes(p);
+                return (
+                  <Press key={p} onPress={() => togglePrep(visit.ref, p)} sink={0.98} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={p}
+                    style={{ flexDirection: "row", gap: 12, paddingVertical: 12, minHeight: 48, borderTopWidth: 1, borderColor: c.line }}>
+                    <Check on={on} />
+                    <Body size={14} leading={1.45} color={on ? c.muted : c.ink} style={{ flex: 1, textDecorationLine: on ? "line-through" : "none" }}>{p}</Body>
+                  </Press>
+                );
+              })}
+            </Enter>
           )}
 
-          <Receipt serviceId={v.id} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`} reference={visit.ref} payment={visit.payment}
-            heading={visit.status === "confirmed" ? "Booked" : visit.status === "pending" ? "Awaiting payment" : "Not booked"} />
+          <Enter index={3}>
+            <Receipt serviceId={v.id} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`} reference={visit.ref} payment={visit.payment}
+              heading={visit.status === "confirmed" ? "Booked" : visit.status === "pending" ? "Awaiting payment" : "Not booked"} />
+          </Enter>
 
           {!upcoming && <Button tone="blush" title="Remove from this list" onPress={() => { removeVisit(visit.ref); goBack(); }} />}
         </>
       )}
 
       {mode === "cancel" && (
-        <View style={[card, { gap: 10 }]}>
-          <Display size={26}>{visit.status === "pending" ? "Release this time?" : "Cancel this booking?"}</Display>
-          <Body style={{ fontFamily: font.semi }}>
+        <Enter style={[card, { padding: 20, gap: 10 }]}>
+          <Display size={24}>{visit.status === "pending" ? "Release this time?" : "Cancel this booking?"}</Display>
+          <Body weight="semi">
             {visit.refundIfCancel ? `Your $${visit.fee} booking fee will be refunded.`
               : visit.payment === "paid" ? `It is less than ${policy.freeChangeHours} hours away, so the $${visit.fee} booking fee will be kept as the cancellation fee.`
               : "Nothing has been charged."}
           </Body>
           <Body size={13} color={c.muted}>{prettyDate(visit.date)}, {t12(visit.time)} · {v.name}</Body>
-        </View>
+        </Enter>
       )}
 
       {mode === "move" && days && (
         <>
           <Body size={13} color={c.muted}>You can reschedule once. Your booking fee moves with you.</Body>
-          {visit.payment === "paid" && <Body size={13} style={{ fontFamily: font.semi }}>If the new time is less than {policy.freeChangeHours} hours away, the fee can no longer be refunded.</Body>}
+          {visit.payment === "paid" && <Body size={13} weight="semi">If the new time is less than {policy.freeChangeHours} hours away, the fee can no longer be refunded.</Body>}
           {Object.keys(days).length === 0 ? <Body>No other times are open. {contactLine}.</Body>
             : <SlotPicker days={days} date={date} time={time} onDate={(d) => { setDate(d); setTime(null); }} onTime={setTime} />}
         </>
