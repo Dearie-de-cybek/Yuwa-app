@@ -1,39 +1,75 @@
-// Three clear steps: service, time, details and fee. The pinned button is always the next thing to do.
-import { router, useLocalSearchParams } from "expo-router";
+// Three clear steps: style, time, details and fee. The floating button is always the next thing to do.
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, View, type ScrollViewInstance } from "react-native";
-import { Col, Cols, GAP, PhotoTile } from "@/components/bento";
-import { Field, Steps, card } from "@/components/blocks";
+import { Animated, View, type ScrollViewInstance } from "react-native";
+import { Check, Field, Group, Row, Steps, Tag, card } from "@/components/blocks";
+import { Chips, categories, type Category } from "@/components/browse";
+import { Icon } from "@/components/icon";
 import { LegalLinks } from "@/components/legal-links";
+import { Enter, useLoop } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
-import { Body, Button, Display, Label, Poster, Press } from "@/components/ui";
-import { img, serviceImage } from "@/content/images";
+import { Body, Button, Display, Photo, Press } from "@/components/ui";
+import { serviceImage } from "@/content/images";
 import { feeFor, feeSummary, policy } from "@/content/policy";
-import { bySlug, collections, findVariant, fmtDuration, fmtPrice, startingPrice, type Collection } from "@/content/services";
+import { bySlug, collections, findVariant, fmtPrice, startingPrice, type Collection } from "@/content/services";
 import { ApiError, createBooking, getAvailability, type Availability } from "@/lib/api";
-import { prettyDate, t12 } from "@/lib/format";
+import { addMinutes, hourRange, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
 import { useVisitSync } from "@/lib/use-visit-sync";
-import { c, font, radius } from "@/theme";
+import { c, radius, shadow } from "@/theme";
 
-const STEPS = ["Service", "Time", "Confirm"];
-const headings = [["Choose a style", "Tap a photo to see its options"], ["Pick a time", "Only open times are shown"], ["Confirm", "Your details and booking fee"]];
+const STEPS = ["Style", "Time", "Confirm"];
+const CONSULT = 59433565;
 
-function Tile({ col, height, onPress }: { col: Collection; height: number; onPress: () => void }) {
-  const from = startingPrice(col);
-  return <PhotoTile src={serviceImage[col.slug].src} title={col.title} height={height} onPress={onPress}
-    badge={`${col.variants.length} options`} hint={from !== null ? `From ${fmtPrice(from)}  →` : "Complimentary  →"} />;
+function CollectionRow({ col, onPress }: { col: Collection; onPress: () => void }) {
+  return (
+    <Press onPress={onPress} sink={0.98} accessibilityLabel={`${col.title}, ${col.variants.length} options, from ${fmtPrice(startingPrice(col))}`}
+      style={[card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 12 }]}>
+      <Photo src={serviceImage[col.slug].src} alt="" width={300} style={{ width: 92, height: 100, borderRadius: 18 }} />
+      <View style={{ flex: 1, gap: 4 }}>
+        <Body size={15} weight="bold" style={{ lineHeight: 19 }}>{col.title}</Body>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Body size={12} color={c.muted}>{col.variants.length} options</Body>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="clock" size={13} color={c.muted} />
+            <Body size={12} color={c.muted}>{hourRange(col.variants)}</Body>
+          </View>
+        </View>
+        <Body size={13} color={c.muted}>From <Body size={17} weight="heavy" color={c.rose}>{fmtPrice(startingPrice(col))}</Body></Body>
+      </View>
+      <View style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: c.blush, alignItems: "center", justifyContent: "center" }}>
+        <Icon name="next" color={c.rose} size={18} />
+      </View>
+    </Press>
+  );
+}
+
+/** Calendar-shaped placeholder while open times load. */
+function Loading() {
+  const v = useLoop(1200);
+  const opacity = v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.45, 1, 0.45] });
+  return (
+    <Animated.View accessible accessibilityLabel="Loading available times" style={{ opacity, gap: 16 }}>
+      <View style={[card, { height: 340, padding: 18, gap: 14 }]}>
+        <View style={{ height: 20, width: 150, borderRadius: 10, backgroundColor: c.blush }} />
+        {[0, 1, 2, 3, 4].map((i) => <View key={i} style={{ height: 38, borderRadius: 19, backgroundColor: c.blush }} />)}
+      </View>
+      <View style={{ flexDirection: "row", gap: 8 }}>{[0, 1, 2].map((i) => <View key={i} style={{ flex: 1, height: 48, borderRadius: 16, backgroundColor: c.blush }} />)}</View>
+    </Animated.View>
+  );
 }
 
 export default function Book() {
   const params = useLocalSearchParams<{ service?: string; collection?: string }>();
+  const navigation = useNavigation();
   const { contact, addVisit } = useStore();
   const { refresh } = useVisitSync();
   const scroll = useRef<ScrollViewInstance>(null);
 
+  const [category, setCategory] = useState<Category>("All");
   const [serviceId, setServiceId] = useState<number | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [avail, setAvail] = useState<Availability | null>(null);
@@ -50,6 +86,7 @@ export default function Book() {
   const v = serviceId ? findVariant(serviceId) : null;
   const fee = v ? feeFor(v.price) : 0;
   const step = !serviceId ? 1 : !details ? 2 : 3;
+  const group = step === 1 && open ? bySlug(open) : undefined;
 
   const reset = useCallback(() => {
     setServiceId(null); setDetails(false); setAgreed(false); setError(""); setAttempt((n) => n + 1);
@@ -76,12 +113,14 @@ export default function Book() {
       const a = await getAvailability(id);
       if (mine !== latest.current) return;
       setAvail(a);
-      setDate((d) => (d && a.days[d] ? d : Object.keys(a.days)[0] ?? null));
+      setDate((d) => (d && a.days[d] ? d : Object.keys(a.days).sort()[0] ?? null));
     } catch (e) { if (mine === latest.current) setError((e as ApiError).message); }
   }, []);
   useEffect(() => { latest.current++; setAvail(null); setDate(null); setTime(null); setDetails(false); if (serviceId) load(serviceId); }, [serviceId, attempt, load]);
   useAndroidBack(step > 1 || !!open, () => (step === 3 ? setDetails(false) : step === 2 ? reset() : setOpen(null)));
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [step, open]);
+  // Once a style is chosen the booking takes the whole screen.
+  useEffect(() => { navigation.setOptions({ tabBarStyle: step > 1 ? { display: "none" } : undefined }); }, [navigation, step]);
 
   async function confirm() {
     if (!v || !date || !time || busy) return;
@@ -107,99 +146,117 @@ export default function Book() {
     } finally { setBusy(false); }
   }
 
-  const group = step === 1 && open ? bySlug(open) : undefined;
-  const [lead, ...others] = collections;
+  const pick = category === "All" || category === "Saved" ? null : categories[category];
+  const list = collections.filter((col) => !pick || pick.services.includes(col.slug));
 
-  const problem = !!error && <Body color={c.rose} selectable accessibilityRole="alert" style={{ fontFamily: font.semi }}>{error}</Body>;
-  const footer = step === 2 && v ? (
-    <>
-      <Body size={13} style={{ textAlign: "center", fontFamily: font.semi }}>{date && time ? `${prettyDate(date)}, ${t12(time)}` : "Tap a date, then a start time"}</Body>
-      <Button title="Continue  →" disabled={!date || !time} onPress={() => { setError(""); setDetails(true); }} />
-    </>
+  const problem = !!error && <Body size={14} weight="semi" color={c.rose} selectable accessibilityRole="alert">{error}</Body>;
+  const footer = step === 2 && v && date && time ? (
+    <View style={{ borderRadius: 28, backgroundColor: c.ink, padding: 12, paddingLeft: 20, flexDirection: "row", alignItems: "center", gap: 12, boxShadow: shadow.nav }}>
+      <View style={{ flex: 1 }} accessibilityLiveRegion="polite">
+        <Body size={15} weight="bold" color={c.porcelain}>{prettyDate(date)}</Body>
+        <Body size={12} color={c.pink}>{t12(time)} – {t12(addMinutes(time, v.mins))}</Body>
+      </View>
+      <Button title="Continue" arrow height={52} onPress={() => { setError(""); setDetails(true); }} style={{ gap: 10, paddingLeft: 20 }} />
+    </View>
   ) : step === 3 ? (
-    <>
+    <View style={{ borderRadius: 28, backgroundColor: c.white, padding: 12, gap: 8, boxShadow: shadow.float }}>
       {problem}
       {!agreed && <Body size={12} color={c.muted} style={{ textAlign: "center" }}>Tick the agreement above to continue.</Body>}
-      <Button title={busy ? "Working…" : fee ? `Pay $${fee} & confirm` : "Confirm booking"} disabled={busy || !agreed} onPress={confirm} />
-    </>
+      <Button title={busy ? "Working…" : fee ? `Pay $${fee} & confirm` : "Confirm booking"} arrow disabled={busy || !agreed} onPress={confirm} />
+    </View>
   ) : undefined;
 
   return (
-    <Screen title={group ? group.title : headings[step - 1][0]} subtitle={group ? "Tap an option to pick a time" : headings[step - 1][1]} scrollRef={scroll} footer={footer}
-      back={step === 3 ? () => setDetails(false) : step === 2 ? reset : group ? () => setOpen(null) : undefined}
-      below={<Steps steps={STEPS} current={step} />}>
-      {step === 1 && !group && (
-        <View style={{ gap: GAP }}>
-          <PhotoTile large height={190} src={img.pinkLaugh.src} badge="Free" title="Not sure? Start with a chat" hint="15-minute consultation  →" onPress={() => setServiceId(59433565)} />
-          <Tile col={lead} height={230} onPress={() => setOpen(lead.slug)} />
-          {/* Two uneven columns, so the board staggers like a pin grid. */}
-          <Cols>
-            {[0, 1].map((side) => (
-              <Col key={side}>
-                {others.filter((_, i) => i % 2 === side).map((col, i) => <Tile key={col.slug} col={col} height={(i + side) % 2 ? 180 : 230} onPress={() => setOpen(col.slug)} />)}
-              </Col>
-            ))}
-          </Cols>
-        </View>
-      )}
+    <Screen scrollRef={scroll} footer={footer || undefined} footerSpace={step === 3 ? 130 : 96} standalone={step > 1} gap={18}
+      eyebrow={step === 1 && !group ? "New booking" : undefined}
+      title={group ? group.title : step === 1 ? "Choose a style" : step === 2 ? "Pick a date & time" : "Confirm"}
+      subtitle={group ? "Tap an option to pick a time" : undefined}
+      back={step === 3 ? () => setDetails(false) : step === 2 ? reset : group ? () => setOpen(null) : undefined}>
+      <Steps steps={STEPS} current={step} />
 
-      {group && (
+      {step === 1 && !group && (
         <>
-          <PhotoTile large height={200} src={serviceImage[group.slug].src} title={group.title} hint={group.blurb} onPress={() => router.navigate({ pathname: "/lookbook", params: { q: group.title.split(/[ ,&]+/)[0] } })} badge="See looks" />
-          {group.variants.map((x) => (
-            <Press key={x.id} onPress={() => setServiceId(x.id)} style={[card, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 68 }]}>
-              <View style={{ flex: 1 }}>
-                <Body size={15} style={{ fontFamily: font.semi }}>{x.name}</Body>
-                <Body size={12} color={c.muted}>{fmtDuration(x.mins)}{x.note ? ` · ${x.note}` : ""}</Body>
-              </View>
-              <Display size={22} color={c.rose}>{fmtPrice(x.price)}</Display>
-            </Press>
-          ))}
+          <Chips<Category> value={category} onChange={setCategory} options={[["All", "All"], ["Braids", "Braids"], ["Cornrows", "Cornrows"], ["Wigs", "Wigs"], ["Makeup", "Makeup"]]}
+            covers={Object.fromEntries(Object.entries(categories).map(([k, x]) => [k, x.cover]))} />
+          <Press onPress={() => setServiceId(CONSULT)} accessibilityLabel="Free 15-minute consult"
+            style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 14, paddingLeft: 16, borderRadius: 22, backgroundColor: c.ink }}>
+            <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.butter, alignItems: "center", justifyContent: "center" }}><Icon name="chat" size={22} /></View>
+            <View style={{ flex: 1 }}>
+              <Body size={15} weight="bold" color={c.porcelain}>Not sure? Start with a chat</Body>
+              <Body size={12} color={c.pink}>Free 15-minute consult, no fee</Body>
+            </View>
+            <Tag text="Free" bg={c.butter} fg={c.ink} />
+          </Press>
+          <View key={category} style={{ gap: 10 }}>
+            {list.map((col, i) => <Enter key={col.slug} index={i}><CollectionRow col={col} onPress={() => setOpen(col.slug)} /></Enter>)}
+          </View>
         </>
       )}
 
-      {step > 1 && v && (
-        <View style={[card, { backgroundColor: c.blush, gap: 4 }]}>
-          <Display size={22}>{v.name}</Display>
-          <Body size={13} color={c.muted}>{v.collection.title} · {fmtDuration(v.mins)}</Body>
-          <Body size={14} style={{ fontFamily: font.semi }}>{fmtPrice(v.price)}{fee ? ` · $${fee} to confirm` : " · no booking fee"}</Body>
-          {step === 3 && date && time && <Body size={14} style={{ fontFamily: font.semi }}>{prettyDate(date)}, {t12(time)}</Body>}
+      {group && (
+        <View key={group.slug} style={{ gap: 16 }}>
+          <Enter>
+            <Photo src={serviceImage[group.slug].src} alt={serviceImage[group.slug].alt} width={900} top="24%" style={{ height: 180, borderRadius: radius.card }} />
+          </Enter>
+          <Body size={14} leading={1.5} color={c.muted}>{group.blurb}</Body>
+          <Enter index={1}>
+            <Group>
+              {group.variants.map((x) => (
+                <Row key={x.id} title={x.name} hint={`${shortDuration(x.mins)}${x.note ? ` · ${x.note}` : ""}`} onPress={() => setServiceId(x.id)}
+                  trailing={<Display size={19} color={c.rose}>{fmtPrice(x.price)}</Display>} />
+              ))}
+            </Group>
+          </Enter>
+          <Button tone="blush" title="See looks for this service" onPress={() => router.navigate({ pathname: "/lookbook", params: { q: group.title.split(/[ ,&]+/)[0] } })} />
         </View>
+      )}
+
+      {step > 1 && v && (
+        <Enter style={[card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 14 }]}>
+          <Photo src={serviceImage[v.collection.slug].src} alt="" width={200} style={{ width: 56, height: 56, borderRadius: 14 }} />
+          <View style={{ flex: 1 }}>
+            <Body size={14} weight="bold">{v.name}</Body>
+            <Body size={12} color={c.muted} numberOfLines={1}>{v.collection.title.replace(/ Braids$/, "")} · {shortDuration(v.mins)} · {fmtPrice(v.price)}</Body>
+            {step === 3 && date && time && <Body size={12} weight="semi" color={c.rose}>{prettyDate(date)}, {t12(time)}</Body>}
+          </View>
+          <Press onPress={reset} accessibilityLabel="Change style" hitSlop={14}><Body size={13} weight="bold" color={c.rose}>Change</Body></Press>
+        </Enter>
       )}
 
       {step === 2 && v && (
         <>
-          {!avail && !error && <ActivityIndicator color={c.rose} accessibilityLabel="Loading available times" />}
+          {!avail && !error && <Loading />}
           {avail && !date && <Body>This service needs more time than a day allows online, or the diary is full. Please contact Yuwa to arrange it.</Body>}
           {avail && date && <SlotPicker days={avail.days} date={date} time={time} onDate={(d) => { setDate(d); setTime(null); }} onTime={(t) => { setTime(t); setError(""); }} />}
+          {avail && date && !time && <Body size={13} color={c.muted} style={{ textAlign: "center" }}>Tap a start time to continue.</Body>}
           {problem}
           {!!error && !avail && <Button title="Try again" onPress={() => load(v.id)} />}
         </>
       )}
 
       {step === 3 && v && (
-        <>
-          <Label size={11} color={c.rose}>Your details</Label>
-          <Field label="Full name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} autoComplete="name" textContentType="name" />
-          <Field label="Email" value={form.email} onChangeText={(email) => setForm({ ...form, email })} autoComplete="email" keyboardType="email-address" autoCapitalize="none" />
-          <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} autoComplete="tel" keyboardType="phone-pad" />
-          <Field label="Extension colour (optional)" value={form.extensionColour} onChangeText={(extensionColour) => setForm({ ...form, extensionColour })} />
-          <Field label="Notes (optional)" placeholder="Current style, anything we should know" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline />
+        <Enter style={{ gap: 18 }}>
+          <View style={[card, { padding: 18, gap: 14 }]}>
+            <Display size={19}>Your details</Display>
+            <Field label="Full name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} autoComplete="name" textContentType="name" />
+            <Field label="Email" value={form.email} onChangeText={(email) => setForm({ ...form, email })} autoComplete="email" keyboardType="email-address" autoCapitalize="none" />
+            <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} autoComplete="tel" keyboardType="phone-pad" />
+            <Field label="Extension colour" optional value={form.extensionColour} onChangeText={(extensionColour) => setForm({ ...form, extensionColour })} />
+            <Field label="Notes" optional placeholder="Current style, anything we should know" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline />
+          </View>
           {fee > 0 && (
             <View style={{ backgroundColor: c.butter, borderRadius: radius.card, padding: 18, gap: 6 }}>
-              <Poster size={28} color={c.ink}>Fee &amp; cancelling</Poster>
-              {feeSummary.map((line) => <Body key={line} size={13}>• {line}</Body>)}
+              <Display size={19}>Fee and cancelling</Display>
+              {feeSummary.map((line) => <Body key={line} size={13} leading={1.45}>• {line}</Body>)}
             </View>
           )}
-          <Press onPress={() => { setAgreed(!agreed); setError(""); }} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }}
+          <Press onPress={() => { setAgreed(!agreed); setError(""); }} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} sink={0.99}
             style={{ flexDirection: "row", gap: 12, minHeight: 44 }}>
-            <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: c.rose, backgroundColor: agreed ? c.rose : "transparent", alignItems: "center", justifyContent: "center" }}>
-              {agreed && <Label size={12} color={c.white}>✓</Label>}
-            </View>
-            <Body size={13} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${policy.freeChangeHours}-hour cancellation rule` : ""}.</Body>
+            <Check on={agreed} />
+            <Body size={13} leading={1.45} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${policy.freeChangeHours}-hour cancellation rule` : ""}.</Body>
           </Press>
           <LegalLinks />
-        </>
+        </Enter>
       )}
     </Screen>
   );
