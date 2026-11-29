@@ -2,16 +2,16 @@ import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { Screen, goBack } from "@/components/screen";
 import { Body, Display, Label } from "@/components/ui";
-import { legalDocs, legalIsDraft } from "@/content/legal";
-import { policy } from "@/content/policy";
+import { useContent } from "@/lib/content";
 import { c } from "@/theme";
 
 export default function Legal() {
   const { doc } = useLocalSearchParams<{ doc: string }>();
-  const page = doc === "privacy" ? legalDocs.privacy : legalDocs.terms;
+  const { legal } = useContent();
+  const page = doc === "privacy" ? legal.privacy : legal.terms;
   return (
-    <Screen title={page.title} subtitle={`Version ${policy.version}`} back={goBack} standalone>
-      {legalIsDraft && <Body size={13} style={{ backgroundColor: c.butter, padding: 14, borderRadius: 18 }}>Draft. Yuwa&apos;s legal business details and a legal review are still to come.</Body>}
+    <Screen title={page.title} subtitle={`Version ${legal.version}`} back={goBack} standalone>
+      {legal.draft && <Body size={13} style={{ backgroundColor: c.butter, padding: 14, borderRadius: 18 }}>Draft. Yuwa&apos;s legal business details and a legal review are still to come.</Body>}
       <Body>{page.intro}</Body>
       {page.sections.map((s, i) => (
         <View key={s.heading} style={{ gap: 8, marginTop: 8 }}>

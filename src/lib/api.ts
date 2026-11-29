@@ -9,12 +9,18 @@ export const API =
   process.env.EXPO_PUBLIC_API_URL ??
   (__DEV__ ? (Platform.OS === "web" ? "" : `http://${devHost}:3000`) : site.url);
 
-/** Website-relative photos need the host; remote ones are asked for at phone size. */
-export const photo = (src: string, width = 800) => (src.startsWith("/") ? `${API}${src}` : src.replace("w=1600", `w=${width}`));
+// Sizes the website's image resizer accepts.
+const SIZES = [256, 384, 640, 828, 1080, 1920];
+
+/** Website-relative photos need the host; uploads and remote photos are asked for at phone size. */
+export function photo(src: string, width = 800) {
+  if (src.startsWith("/media/")) return `${API}/_next/image?url=${encodeURIComponent(src)}&w=${SIZES.find((s) => s >= width) ?? 1920}&q=75`;
+  return src.startsWith("/") ? `${API}${src}` : src.replace("w=1600", `w=${width}`);
+}
 
 export type Availability = { today: string; days: Record<string, string[]> };
 export type NewBooking = {
-  serviceId: number; date: string; time: string; agreed: boolean;
+  serviceId: number; date: string; time: string; agreed: boolean; payFull: boolean;
   name: string; email: string; phone: string; extensionColour: string; notes: string;
 };
 export type Status = "pending" | "confirmed" | "cancelled" | "expired";
@@ -23,6 +29,9 @@ export type Payment = "none" | "due" | "paid" | "refunded" | "kept" | "refund_fa
 export type BookingView = {
   ref: string; date: string; time: string; status: Status; payment: Payment; fee: number;
   checkoutUrl?: string; canCancel: boolean; refundIfCancel: boolean; canReschedule: boolean;
+  // What was agreed when booking. Visits saved by earlier versions of the app may not have these yet.
+  charge?: number; refunded?: number; refundAmount?: number; changeHours?: number;
+  serviceName?: string; price?: number | null; mins?: number;
 };
 
 export class ApiError extends Error {
@@ -49,9 +58,9 @@ const json = { "Content-Type": "application/json" };
 
 export const getAvailability = (serviceId: number) => call<Availability>(`/api/availability?service=${serviceId}`);
 export const createBooking = (b: NewBooking) =>
-  call<{ ref: string; token: string; status: Status; fee: number; checkoutUrl?: string }>("/api/bookings", { method: "POST", headers: json, body: JSON.stringify(b) });
+  call<{ ref: string; token: string; status: Status; fee: number; charge: number; checkoutUrl?: string }>("/api/bookings", { method: "POST", headers: json, body: JSON.stringify(b) });
 
 export const getBooking = (ref: string, token: string, slots = false) =>
   call<{ booking: BookingView; days?: Record<string, string[]> }>(`/api/manage/${ref}${slots ? "?slots=1" : ""}`, { headers: { "x-booking-token": token } });
-export const changeBooking = (ref: string, token: string, change: { action: "cancel"; expectRefund: boolean } | { action: "reschedule"; date: string; time: string }) =>
+export const changeBooking = (ref: string, token: string, change: { action: "cancel"; expectAmount: number } | { action: "reschedule"; date: string; time: string }) =>
   call<{ booking: BookingView }>(`/api/manage/${ref}`, { method: "POST", headers: { ...json, "x-booking-token": token }, body: JSON.stringify(change) });

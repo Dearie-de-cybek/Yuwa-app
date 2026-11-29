@@ -1,4 +1,4 @@
-// Web preview only: forward /api and /ref to the website so the browser has no cross-origin calls.
+// Web preview only: forward /api, photos and image resizing to the website so the browser has no cross-origin calls.
 // Phones talk to the website directly (see src/lib/api.ts).
 const http = require("node:http");
 const { getDefaultConfig } = require("expo/metro-config");
@@ -7,7 +7,7 @@ const config = getDefaultConfig(__dirname);
 const target = new URL(process.env.YUWA_PROXY ?? "http://localhost:3000");
 
 config.server.enhanceMiddleware = (middleware) => (req, res, next) => {
-  if (!/^\/(api|ref)\//.test(req.url)) return middleware(req, res, next);
+  if (!/^\/(api|ref|media|_next\/image)(\/|\?)/.test(req.url)) return middleware(req, res, next);
   const headers = { ...req.headers, host: target.host };
   delete headers.origin;
   delete headers.referer;

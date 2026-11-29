@@ -29,14 +29,18 @@ Also: launch splash, three-screen intro on first run (replay from Profile), and 
 Every screen uses `src/components/screen.tsx`: header, content, pinned next action. Photo tiles and grids live in
 `src/components/bento.tsx`; every tile must say what tapping it does.
 
-Fees and terms come from the website (`content/policy.ts`, `content/legal.ts`). Payment opens the website's checkout in an
+Fees and terms come from the Yuwa CRM. Clients pay the booking fee or, if switched on, the full price. Payment opens the website's checkout in an
 in-app browser: Stripe when the website has a key, a pretend page in local development.
 
 Bookings, saved looks and contact details are stored on the phone only. A local reminder is set the day before (or two hours before for short notice).
 
 ## Content
 
-`src/content/` is **copied from the website**. Edit `../Yuwa/content/`, then run `npm run sync`.
+Studio staff edit photos, words, services, prices and terms in the website's CRM (`/admin`). The app loads them from
+`/api/content` when opened and keeps a copy for offline use (`src/lib/content.tsx`). Screens read it with `useContent()`.
+
+`src/content/` is the **starting content built into the app**, copied from the website: after changing
+`../Yuwa/content/`, run `npm run sync`. Never edit it here.
 
 ## Not built yet
 
@@ -44,4 +48,4 @@ Bookings, saved looks and contact details are stored on the phone only. A local 
 - Managing bookings made on the website from the app (the emailed private link does that).
 - Accounts or syncing bookings across phones. Push notifications from the studio.
 - Store release: needs the live website address (`EXPO_PUBLIC_API_URL`, defaults to `site.url`), Apple and Google developer accounts, bundle identifiers, final icon sign-off and finalised legal pages.
-- Opening hours are still placeholders (see the website's `content/booking.ts`) and photos are Unsplash references.
+- Opening hours are still placeholders (set them in the CRM) and photos are Unsplash references until Yuwa uploads their own.

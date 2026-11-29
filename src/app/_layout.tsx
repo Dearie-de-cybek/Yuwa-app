@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { LogBox } from "react-native";
 import { Splash } from "@/components/splash";
+import { ContentProvider } from "@/lib/content";
 import { StoreProvider } from "@/lib/store";
 import { c } from "@/theme";
 
@@ -24,6 +25,7 @@ export default function RootLayout() {
   if (!loaded && !error) return null;
 
   return (
+    <ContentProvider>
     <StoreProvider>
       <StatusBar style="light" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.porcelain } }}>
@@ -36,5 +38,6 @@ export default function RootLayout() {
       </Stack>
       <Splash />
     </StoreProvider>
+    </ContentProvider>
   );
 }

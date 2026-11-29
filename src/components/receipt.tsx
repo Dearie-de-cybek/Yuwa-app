@@ -2,9 +2,10 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { feeFor, policy } from "@/content/policy";
-import { findVariant, fmtDuration, fmtPrice } from "@/content/services";
+import { fmtDuration, fmtPrice } from "@/content/services";
 import type { Payment } from "@/lib/api";
+import { useContent } from "@/lib/content";
+import type { Visit } from "@/lib/store";
 import { c, font } from "@/theme";
 import { Logo } from "./logo";
 import { Sticker } from "./sticker";
@@ -42,13 +43,22 @@ const feeNote: Record<Payment, string> = {
   none: "Not charged", due: "Due now", paid: "Paid", refunded: "Refunded", kept: "Kept as cancellation fee", refund_failed: "Refund pending",
 };
 
-type Props = { serviceId: number; when: string; reference?: string; payment?: Payment; heading?: string };
+type Props = { visit: Visit; when: string; heading: string };
 
-export function Receipt({ serviceId, when, reference, payment = "due", heading = "Your booking" }: Props) {
+/** Shows what this booking was actually charged, even if prices have changed since. */
+export function Receipt({ visit, when, heading }: Props) {
   const [width, setWidth] = useState(0);
-  const v = findVariant(serviceId);
-  if (!v) return null;
-  const fee = feeFor(v.price);
+  const { findVariant, settings, book } = useContent();
+  const v = findVariant(visit.serviceId);
+  const [group, ...rest] = (visit.serviceName ?? "").split(": ");
+  const name = v?.name ?? (rest.join(": ") || "Appointment");
+  const price = visit.price !== undefined ? visit.price : v?.price ?? null;
+  const mins = visit.mins ?? v?.mins;
+  const { fee, payment, ref: reference } = visit;
+  const charge = visit.charge ?? fee;
+  const refunded = visit.refunded ?? 0;
+  const full = charge > fee;
+  const online = payment === "paid" || payment === "due" ? charge - refunded : fee;
   return (
     <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={{ marginTop: 34 }}>
       {width > 0 && <Torn width={width} />}
@@ -56,33 +66,35 @@ export function Receipt({ serviceId, when, reference, payment = "due", heading =
         <Logo size={40} />
         <Label size={11} color={c.rose} style={{ marginTop: 14 }}>{heading}</Label>
         <Rule />
-        <Display size={28}>{v.name}</Display>
-        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v.collection.title}</Body>
-        <Line label="Duration" value={fmtDuration(v.mins)} />
+        <Display size={28}>{name}</Display>
+        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v?.collection.title ?? group}</Body>
+        {!!mins && <Line label="Duration" value={fmtDuration(mins)} />}
         <Line label="When" value={when} />
         {reference && <Line label="Ref" value={reference} />}
         <Rule />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 }}>
           <Poster size={30} color={c.ink}>Price</Poster>
-          <Display size={v.price ? 34 : 24} color={c.rose}>{fmtPrice(v.price)}</Display>
+          <Display size={price ? 34 : 24} color={c.rose}>{fmtPrice(price)}</Display>
         </View>
-        {fee > 0 ? (
+        {charge > 0 || fee > 0 ? (
           <>
-            <Line label="Booking fee" value={`$${fee} · ${feeNote[payment]}`} />
-            <Line label="Pay later" value={v.price === null ? "Set by Yuwa" : `$${v.price - fee}`} />
+            {full ? <Line label="Paid online" value={`$${charge} · ${payment === "kept" ? "Fee kept" : feeNote[payment]}`} />
+              : <Line label="Booking fee" value={`$${fee} · ${feeNote[payment]}`} />}
+            {refunded > 0 && <Line label="Refunded" value={`$${refunded}`} />}
+            {payment !== "refunded" && payment !== "kept" && <Line label="Pay later" value={price === null ? "Set by Yuwa" : `$${Math.max(0, price - online)}`} />}
           </>
-        ) : <Body size={12} style={{ fontFamily: font.semi, textAlign: "right" }}>No booking fee</Body>}
+        ) : <Body size={12} style={{ fontFamily: font.semi, textAlign: "right" }}>Nothing to pay online</Body>}
         <Rule />
         <Body size={12} color={c.muted} style={{ textAlign: "center" }}>
-          {fee > 0 ? `Fee refunded if you cancel ${policy.freeChangeHours} hours or more before. ` : ""}A 15% surcharge applies on public holidays. Final price is confirmed by Yuwa.
+          {fee > 0 ? `Cancel ${visit.changeHours ?? settings.freeChangeHours} hours or more before for a refund. ` : ""}{book.receiptNote}
         </Body>
         <Rule />
         <Barcode />
-        <Italic style={{ textAlign: "center", fontSize: 18, marginTop: 10 }}>See you in the chair</Italic>
+        <Italic style={{ textAlign: "center", fontSize: 18, marginTop: 10 }}>{book.signoff}</Italic>
       </View>
       {width > 0 && <Torn width={width} flip />}
       <View style={{ position: "absolute", right: -6, top: -34 }}>
-        <Sticker kind={v.collection.slug === "makeup" ? "makeup" : "braid"} size={104} />
+        <Sticker kind={v?.collection.slug === "makeup" ? "makeup" : "braid"} size={104} />
       </View>
     </View>
   );

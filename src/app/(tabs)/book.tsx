@@ -9,10 +9,10 @@ import { LegalLinks } from "@/components/legal-links";
 import { Screen } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
 import { Body, Button, Display, Label, Poster, Press } from "@/components/ui";
-import { img, serviceImage } from "@/content/images";
-import { feeFor, feeSummary, policy } from "@/content/policy";
-import { bySlug, collections, findVariant, fmtDuration, fmtPrice, startingPrice, type Collection } from "@/content/services";
+import { canPayFull, type Service } from "@/content/model";
+import { fmtDuration, fmtPrice, startingPrice } from "@/content/services";
 import { ApiError, createBooking, getAvailability, type Availability } from "@/lib/api";
+import { useContent } from "@/lib/content";
 import { prettyDate, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
@@ -20,12 +20,12 @@ import { useVisitSync } from "@/lib/use-visit-sync";
 import { c, font, radius } from "@/theme";
 
 const STEPS = ["Service", "Time", "Confirm"];
-const headings = [["Choose a style", "Tap a photo to see its options"], ["Pick a time", "Only open times are shown"], ["Confirm", "Your details and booking fee"]];
+const headings = [["Choose a style", "Tap a photo to see its options"], ["Pick a time", "Only open times are shown"], ["Confirm", "Your details and payment"]];
 
-function Tile({ col, height, onPress }: { col: Collection; height: number; onPress: () => void }) {
+function Tile({ col, height, onPress }: { col: Service; height: number; onPress: () => void }) {
   const from = startingPrice(col);
-  return <PhotoTile src={serviceImage[col.slug].src} title={col.title} height={height} onPress={onPress}
-    badge={`${col.variants.length} options`} hint={from !== null ? `From ${fmtPrice(from)}  →` : "Complimentary  →"} />;
+  return <PhotoTile src={col.image.src} title={col.title} height={height} onPress={onPress}
+    badge={`${col.variants.length} options`} hint={from !== null ? `From ${fmtPrice(from)}  →` : "See options  →"} />;
 }
 
 export default function Book() {
@@ -42,6 +42,8 @@ export default function Book() {
   const [details, setDetails] = useState(false);
   const [form, setForm] = useState({ ...contact, extensionColour: "", notes: "" });
   const [agreed, setAgreed] = useState(false);
+  const [payFull, setPayFull] = useState(false);
+  const { collections, settings, book: page, app, findVariant, bySlug, feeFor } = useContent();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0); // bumps on every restart, so choosing the same service again reloads it
@@ -49,10 +51,13 @@ export default function Book() {
 
   const v = serviceId ? findVariant(serviceId) : null;
   const fee = v ? feeFor(v.price) : 0;
+  const offerFull = !!v && canPayFull(v.price, settings);
+  const full = offerFull && payFull;
+  const charge = full ? v!.price! : fee;
   const step = !serviceId ? 1 : !details ? 2 : 3;
 
   const reset = useCallback(() => {
-    setServiceId(null); setDetails(false); setAgreed(false); setError(""); setAttempt((n) => n + 1);
+    setServiceId(null); setDetails(false); setAgreed(false); setPayFull(false); setError(""); setAttempt((n) => n + 1);
     setForm((f) => ({ ...f, extensionColour: "", notes: "" }));
   }, []);
 
@@ -64,7 +69,7 @@ export default function Book() {
     if (findVariant(id)) setServiceId(id);
     setOpen(params.collection ?? null);
     router.setParams({ service: undefined, collection: undefined });
-  }, [params.service, params.collection, reset]);
+  }, [params.service, params.collection, reset]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keep the form filled with whatever the profile holds.
   useEffect(() => { setForm((f) => ({ ...f, ...contact })); }, [contact]);
@@ -79,7 +84,7 @@ export default function Book() {
       setDate((d) => (d && a.days[d] ? d : Object.keys(a.days)[0] ?? null));
     } catch (e) { if (mine === latest.current) setError((e as ApiError).message); }
   }, []);
-  useEffect(() => { latest.current++; setAvail(null); setDate(null); setTime(null); setDetails(false); if (serviceId) load(serviceId); }, [serviceId, attempt, load]);
+  useEffect(() => { latest.current++; setAvail(null); setDate(null); setTime(null); setDetails(false); setPayFull(false); if (serviceId) load(serviceId); }, [serviceId, attempt, load]);
   useAndroidBack(step > 1 || !!open, () => (step === 3 ? setDetails(false) : step === 2 ? reset() : setOpen(null)));
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [step, open]);
 
@@ -89,10 +94,11 @@ export default function Book() {
       return setError("Please enter your name, a valid email and a phone number.");
     setBusy(true); setError("");
     try {
-      const r = await createBooking({ serviceId: v.id, date, time, agreed, ...form, email: form.email.trim() });
+      const r = await createBooking({ serviceId: v.id, date, time, agreed, payFull: full, ...form, email: form.email.trim() });
       const fresh: Visit = {
         ref: r.ref, token: r.token, serviceId: v.id, date, time, status: r.status, fee: r.fee,
-        payment: r.fee ? "due" : "none", checkoutUrl: r.checkoutUrl,
+        payment: r.charge ? "due" : "none", checkoutUrl: r.checkoutUrl,
+        charge: r.charge, refunded: 0, serviceName: `${v.collection.title}: ${v.name}`, price: v.price, mins: v.mins, changeHours: settings.freeChangeHours,
         canCancel: true, refundIfCancel: false, canReschedule: false, reminderId: null, reminderFor: null, prepDone: [],
       };
       addVisit(fresh, { name: form.name.trim(), email: form.email.trim(), phone: form.phone.trim() });
@@ -120,7 +126,7 @@ export default function Book() {
     <>
       {problem}
       {!agreed && <Body size={12} color={c.muted} style={{ textAlign: "center" }}>Tick the agreement above to continue.</Body>}
-      <Button title={busy ? "Working…" : fee ? `Pay $${fee} & confirm` : "Confirm booking"} disabled={busy || !agreed} onPress={confirm} />
+      <Button title={busy ? "Working…" : charge ? `Pay $${charge} & confirm` : "Confirm booking"} disabled={busy || !agreed} onPress={confirm} />
     </>
   ) : undefined;
 
@@ -130,8 +136,8 @@ export default function Book() {
       below={<Steps steps={STEPS} current={step} />}>
       {step === 1 && !group && (
         <View style={{ gap: GAP }}>
-          <PhotoTile large height={190} src={img.pinkLaugh.src} badge="Free" title="Not sure? Start with a chat" hint="15-minute consultation  →" onPress={() => setServiceId(59433565)} />
-          <Tile col={lead} height={230} onPress={() => setOpen(lead.slug)} />
+          {findVariant(page.consultServiceId) && <PhotoTile large height={190} src={app.consultImage.src} badge={app.consultBadge} title={app.consultTitle} hint="15-minute consultation  →" onPress={() => setServiceId(page.consultServiceId)} />}
+          {lead && <Tile col={lead} height={230} onPress={() => setOpen(lead.slug)} />}
           {/* Two uneven columns, so the board staggers like a pin grid. */}
           <Cols>
             {[0, 1].map((side) => (
@@ -145,7 +151,7 @@ export default function Book() {
 
       {group && (
         <>
-          <PhotoTile large height={200} src={serviceImage[group.slug].src} title={group.title} hint={group.blurb} onPress={() => router.navigate({ pathname: "/lookbook", params: { q: group.title.split(/[ ,&]+/)[0] } })} badge="See looks" />
+          <PhotoTile large height={200} src={group.image.src} title={group.title} hint={group.blurb} onPress={() => router.navigate({ pathname: "/lookbook", params: { q: group.title.split(/[ ,&]+/)[0] } })} badge="See looks" />
           {group.variants.map((x) => (
             <Press key={x.id} onPress={() => setServiceId(x.id)} style={[card, { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 68 }]}>
               <View style={{ flex: 1 }}>
@@ -185,10 +191,27 @@ export default function Book() {
           <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} autoComplete="tel" keyboardType="phone-pad" />
           <Field label="Extension colour (optional)" value={form.extensionColour} onChangeText={(extensionColour) => setForm({ ...form, extensionColour })} />
           <Field label="Notes (optional)" placeholder="Current style, anything we should know" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline />
+          {offerFull && (
+            <View style={{ gap: 8 }} accessibilityRole="radiogroup">
+              <Label size={11} color={c.rose}>How much to pay now</Label>
+              {([[false, fee > 0 ? `Booking fee, $${fee}` : "Nothing now", `$${v.price! - fee} later`], [true, `Full price, $${v.price}`, "Nothing more to pay for the listed service"]] as const).map(([value, title, hint]) => (
+                <Press key={title} onPress={() => setPayFull(value)} accessibilityRole="radio" accessibilityState={{ checked: payFull === value }} aria-checked={payFull === value}
+                  style={[card, { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 2 }, payFull === value && { borderColor: c.rose, backgroundColor: c.blush }]}>
+                  <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: c.rose, alignItems: "center", justifyContent: "center" }}>
+                    {payFull === value && <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: c.rose }} />}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Body size={15} style={{ fontFamily: font.semi }}>{title}</Body>
+                    <Body size={12} color={c.muted}>{hint}</Body>
+                  </View>
+                </Press>
+              ))}
+            </View>
+          )}
           {fee > 0 && (
             <View style={{ backgroundColor: c.butter, borderRadius: radius.card, padding: 18, gap: 6 }}>
-              <Poster size={28} color={c.ink}>Fee &amp; cancelling</Poster>
-              {feeSummary.map((line) => <Body key={line} size={13}>• {line}</Body>)}
+              <Poster size={28} color={c.ink}>{page.feeTitle}</Poster>
+              {[...page.feeSummary, ...(offerFull ? [page.fullPayNote] : [])].map((line) => <Body key={line} size={13}>• {line}</Body>)}
             </View>
           )}
           <Press onPress={() => { setAgreed(!agreed); setError(""); }} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }}
@@ -196,7 +219,7 @@ export default function Book() {
             <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: c.rose, backgroundColor: agreed ? c.rose : "transparent", alignItems: "center", justifyContent: "center" }}>
               {agreed && <Label size={12} color={c.white}>✓</Label>}
             </View>
-            <Body size={13} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${policy.freeChangeHours}-hour cancellation rule` : ""}.</Body>
+            <Body size={13} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${settings.freeChangeHours}-hour cancellation rule` : ""}.</Body>
           </Press>
           <LegalLinks />
         </>

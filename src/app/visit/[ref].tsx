@@ -8,10 +8,8 @@ import { Receipt } from "@/components/receipt";
 import { Screen, goBack } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
 import { Body, Button, Display, Italic, Label, Press } from "@/components/ui";
-import { policy } from "@/content/policy";
-import { findVariant } from "@/content/services";
-import { site } from "@/content/site";
 import { ApiError, changeBooking, getBooking } from "@/lib/api";
+import { useContent } from "@/lib/content";
 import { prettyDate, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
@@ -19,13 +17,17 @@ import { useVisitSync } from "@/lib/use-visit-sync";
 import { isUpcoming } from "@/lib/visits";
 import { c, font } from "@/theme";
 
-const contactLine = site.phone ? `Call ${site.phone}` : site.email ? `Email ${site.email}` : "Contact Yuwa";
+/** Money held from the online payment. */
+const held = (v: Visit) => (v.charge ?? v.fee) - (v.refunded ?? 0);
+/** What cancelling now would send back. */
+const refundDue = (v: Visit) => v.refundAmount ?? (v.refundIfCancel ? v.fee : 0);
 
 function outcome(v: Visit) {
-  if (v.payment === "refunded") return `Your $${v.fee} booking fee has been refunded. Your bank decides how soon it appears.`;
-  if (v.payment === "kept") return `The $${v.fee} booking fee was kept as the cancellation fee.`;
-  if (v.payment === "refund_failed") return `Your $${v.fee} refund hasn't gone through yet. Yuwa will follow up.`;
-  return v.status === "expired" ? "The booking fee wasn't paid in time, so the slot was released." : "Nothing was charged.";
+  const back = v.refunded ?? v.fee;
+  if (v.payment === "refunded") return `$${back} has been refunded. Your bank decides how soon it appears.`;
+  if (v.payment === "kept") return `$${held(v)} was kept as the cancellation fee.${v.refunded ? ` $${v.refunded} has been refunded.` : ""}`;
+  if (v.payment === "refund_failed") return "Your refund hasn't gone through yet. Yuwa will follow up.";
+  return v.status === "expired" ? "The payment wasn't made in time, so the slot was released." : "Nothing was charged online.";
 }
 
 export default function VisitScreen() {
@@ -49,7 +51,12 @@ function Detail({ visit }: { visit: Visit }) {
   const [time, setTime] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const { findVariant, site, settings } = useContent();
+  const contactLine = site.phone ? `Call ${site.phone}` : site.email ? `Email ${site.email}` : "Contact Yuwa";
   const v = findVariant(visit.serviceId);
+  const name = v ? `${v.collection.title}: ${v.name}` : visit.serviceName ?? "Appointment";
+  const prep = v?.collection.prep ?? [];
+  const hours = visit.changeHours ?? settings.freeChangeHours;
   const upcoming = isUpcoming(visit);
   useAndroidBack(mode !== "view", () => setMode("view"));
 
@@ -71,7 +78,7 @@ function Detail({ visit }: { visit: Visit }) {
   }
   const pay = () => run(async () => { await WebBrowser.openBrowserAsync(visit.checkoutUrl!); await refresh(visit); });
   const cancel = () => run(async () => {
-    const r = await changeBooking(visit.ref, visit.token, { action: "cancel", expectRefund: visit.refundIfCancel });
+    const r = await changeBooking(visit.ref, visit.token, { action: "cancel", expectAmount: refundDue(visit) });
     await apply(visit, r.booking); setMode("view");
   });
   const openMove = () => run(async () => {
@@ -84,8 +91,6 @@ function Detail({ visit }: { visit: Visit }) {
     const r = await changeBooking(visit.ref, visit.token, { action: "reschedule", date: date!, time: time! });
     await apply(visit, r.booking); setMode("view"); setMsg("Done. Your booking has moved.");
   });
-
-  if (!v) return <Screen title="Your booking" back={goBack} standalone><Body>This service is no longer listed. {contactLine}.</Body></Screen>;
 
   const footer =
     mode === "cancel" ? (
@@ -100,7 +105,7 @@ function Detail({ visit }: { visit: Visit }) {
       </>
     ) : visit.status === "pending" ? (
       <>
-        {visit.checkoutUrl && <Button title={`Pay $${visit.fee} to confirm`} disabled={busy} onPress={pay} />}
+        {visit.checkoutUrl && <Button title={`Pay $${visit.charge ?? visit.fee} to confirm`} disabled={busy} onPress={pay} />}
         <Button tone="blush" title="I've paid, check again" disabled={busy} onPress={() => run(() => refresh(visit))} />
       </>
     ) : !upcoming ? (
@@ -118,9 +123,9 @@ function Detail({ visit }: { visit: Visit }) {
           <View style={[card, { backgroundColor: c.blush, gap: 8 }]}>
             <StatusPill status={!upcoming && visit.status === "confirmed" ? "done" : visit.status} />
             <Display size={28}>{prettyDate(visit.date)}, {t12(visit.time)}</Display>
-            <Body size={14}>{v.collection.title}: {v.name}</Body>
+            <Body size={14}>{name}</Body>
             <Body size={14} style={{ fontFamily: font.semi }}>
-              {visit.status === "pending" ? `Next: pay the $${visit.fee} booking fee. Your time is held for a short while.`
+              {visit.status === "pending" ? `Next: pay $${visit.charge ?? visit.fee}. Your time is held for a short while.`
                 : visit.status !== "confirmed" ? outcome(visit)
                 : upcoming ? "Next: tick off your prep list before you come."
                 : "This appointment has passed."}
@@ -135,11 +140,11 @@ function Detail({ visit }: { visit: Visit }) {
                 {visit.canReschedule && <View style={{ flex: 1 }}><Button title="Reschedule" disabled={busy} onPress={openMove} /></View>}
                 {visit.canCancel && <View style={{ flex: 1 }}><Button tone="blush" title="Cancel" onPress={() => { setMsg(""); setMode("cancel"); }} /></View>}
               </View>
-              {!visit.canReschedule && <Body size={12} color={c.muted}>Online rescheduling is available once, {policy.freeChangeHours} hours or more before. {contactLine} with your reference for other changes.</Body>}
+              {!visit.canReschedule && <Body size={12} color={c.muted}>Online rescheduling needs {hours} hours&apos; notice and has a limit. {contactLine} with your reference for other changes.</Body>}
               <View style={[card, { gap: 8 }]}>
-                <Display size={24}>Your <Italic>prep</Italic> · {visit.prepDone.length}/{v.collection.prep.length}</Display>
+                <Display size={24}>Your <Italic>prep</Italic> · {prep.filter((p) => visit.prepDone.includes(p)).length}/{prep.length}</Display>
                 <Body size={12} color={c.muted}>{visit.reminderId ? "Reminder set on this phone." : "No reminder set for this booking."}</Body>
-                {v.collection.prep.map((p) => {
+                {prep.map((p) => {
                   const on = visit.prepDone.includes(p);
                   return (
                     <Press key={p} onPress={() => togglePrep(visit.ref, p)} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
@@ -155,7 +160,7 @@ function Detail({ visit }: { visit: Visit }) {
             </>
           )}
 
-          <Receipt serviceId={v.id} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`} reference={visit.ref} payment={visit.payment}
+          <Receipt visit={visit} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`}
             heading={visit.status === "confirmed" ? "Booked" : visit.status === "pending" ? "Awaiting payment" : "Not booked"} />
 
           {!upcoming && <Button tone="blush" title="Remove from this list" onPress={() => { removeVisit(visit.ref); goBack(); }} />}
@@ -166,18 +171,19 @@ function Detail({ visit }: { visit: Visit }) {
         <View style={[card, { gap: 10 }]}>
           <Display size={26}>{visit.status === "pending" ? "Release this time?" : "Cancel this booking?"}</Display>
           <Body style={{ fontFamily: font.semi }}>
-            {visit.refundIfCancel ? `Your $${visit.fee} booking fee will be refunded.`
-              : visit.payment === "paid" ? `It is less than ${policy.freeChangeHours} hours away, so the $${visit.fee} booking fee will be kept as the cancellation fee.`
-              : "Nothing has been charged."}
+            {visit.payment !== "paid" ? "Nothing has been charged online."
+              : refundDue(visit) === 0 ? `It is less than ${hours} hours away, so $${held(visit)} will be kept as the cancellation fee.`
+              : refundDue(visit) >= held(visit) ? `$${refundDue(visit)} will be refunded.`
+              : `It is less than ${hours} hours away: $${held(visit) - refundDue(visit)} is kept as the cancellation fee and $${refundDue(visit)} is refunded.`}
           </Body>
-          <Body size={13} color={c.muted}>{prettyDate(visit.date)}, {t12(visit.time)} · {v.name}</Body>
+          <Body size={13} color={c.muted}>{prettyDate(visit.date)}, {t12(visit.time)} · {v?.name ?? name}</Body>
         </View>
       )}
 
       {mode === "move" && days && (
         <>
-          <Body size={13} color={c.muted}>You can reschedule once. Your booking fee moves with you.</Body>
-          {visit.payment === "paid" && <Body size={13} style={{ fontFamily: font.semi }}>If the new time is less than {policy.freeChangeHours} hours away, the fee can no longer be refunded.</Body>}
+          <Body size={13} color={c.muted}>Anything you have paid moves with you.</Body>
+          {visit.payment === "paid" && <Body size={13} style={{ fontFamily: font.semi }}>If the new time is less than {hours} hours away, the fee can no longer be refunded.</Body>}
           {Object.keys(days).length === 0 ? <Body>No other times are open. {contactLine}.</Body>
             : <SlotPicker days={days} date={date} time={time} onDate={(d) => { setDate(d); setTime(null); }} onTime={setTime} />}
         </>

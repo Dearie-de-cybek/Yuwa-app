@@ -101,7 +101,7 @@ export function Masonry({ items }: { items: WorkItem[] }) {
           {col.map((w) => (
             <View key={w.id}>
               <Press onPress={() => router.push({ pathname: "/look/[id]", params: { id: w.id } })} accessibilityLabel={`View ${w.title}`}>
-                <Photo src={w.src!} alt={w.alt} width={500} style={{ height: (width || 170) * heights[w.ratio], borderRadius: 20 }} />
+                <Photo src={w.image.src} alt={w.image.alt || w.title} width={500} style={{ height: (width || 170) * heights[w.ratio], borderRadius: 20 }} />
               </Press>
               <View style={{ position: "absolute", right: 8, top: 8 }}><Heart id={w.id} title={w.title} /></View>
               <Body size={12} numberOfLines={1} style={{ marginTop: 6, marginLeft: 6, fontFamily: font.semi }}>{w.title}</Body>

@@ -6,19 +6,19 @@ import { Masonry, SearchBar } from "@/components/bento";
 import { Tip } from "@/components/blocks";
 import { Screen } from "@/components/screen";
 import { Body, Button, Label, Photo, Press } from "@/components/ui";
-import { img } from "@/content/images";
-import { bySlug } from "@/content/services";
-import { work, workCategories } from "@/content/work";
+import { useContent } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { c, font } from "@/theme";
-
-const covers: Record<string, string> = {
-  All: img.headwrap.src, Saved: img.flowers.src, Braids: img.honeyBraids.src, Cornrows: img.cornrows.src, "Weaves & Wigs": img.wavy.src, Makeup: img.redGlam.src,
-};
 
 export default function Lookbook() {
   const params = useLocalSearchParams<{ filter?: string; q?: string }>();
   const { saved } = useStore();
+  const { lookbook, work, app, referencePhotos, bySlug } = useContent();
+  const categories = lookbook.categories.slice(1);
+  const covers: Record<string, string> = {
+    All: lookbook.allCover.src, Saved: lookbook.savedCover.src,
+    ...Object.fromEntries(categories.map((x) => [x.name, x.cover?.src || work.find((w) => w.category === x.name)?.image.src || lookbook.allCover.src])),
+  };
   const [filter, setFilter] = useState<string>("All");
   const [query, setQuery] = useState("");
 
@@ -44,7 +44,7 @@ export default function Lookbook() {
         <View style={{ paddingTop: 12, gap: 10 }}>
           <View style={{ paddingHorizontal: 16 }}><SearchBar value={query} onChangeText={setQuery} /></View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingHorizontal: 16 }}>
-            {["All", "Saved", ...workCategories.slice(1)].map((f) => {
+            {["All", "Saved", ...categories.map((x) => x.name)].map((f) => {
               const on = filter === f;
               return (
                 <Press key={f} onPress={() => setFilter(f)} accessibilityState={{ selected: on }} accessibilityLabel={f} style={{ alignItems: "center", gap: 4, width: 66 }}>
@@ -58,7 +58,7 @@ export default function Lookbook() {
           </ScrollView>
         </View>
       }>
-      <Tip id="lookbook">Tap a photo to see it and book that style. Tap the heart to save it for your appointment.</Tip>
+      <Tip id="lookbook">{app.lookbookTip}</Tip>
       {items.length === 0 ? (
         <View style={{ alignItems: "center", gap: 14, padding: 32 }}>
           <Body color={c.muted} style={{ textAlign: "center", fontFamily: font.semi }}>
@@ -67,7 +67,7 @@ export default function Lookbook() {
           <Button title="Browse all looks" onPress={() => { setFilter("All"); setQuery(""); }} />
         </View>
       ) : <Masonry items={items} />}
-      {items.length > 0 && <Body size={11} color={c.muted} style={{ textAlign: "center" }}>Reference photos for mood, not Yuwa&apos;s own work.</Body>}
+      {items.length > 0 && referencePhotos && <Body size={11} color={c.muted} style={{ textAlign: "center" }}>Reference photos for mood, not Yuwa&apos;s own work.</Body>}
     </Screen>
   );
 }

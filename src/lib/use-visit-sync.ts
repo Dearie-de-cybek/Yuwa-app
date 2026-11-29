@@ -1,7 +1,7 @@
 // Brings a stored visit up to date with the website, and keeps its reminder matching.
 import { useCallback } from "react";
-import { findVariant } from "@/content/services";
 import { getBooking, type BookingView } from "./api";
+import { useContent } from "./content";
 import { cancelReminder, scheduleReminder } from "./reminders";
 import { useStore, type Visit } from "./store";
 
@@ -11,6 +11,7 @@ const latest = new Map<string, Pick<Visit, "reminderId" | "reminderFor">>();
 
 export function useVisitSync() {
   const { updateVisit, reminders } = useStore();
+  const { findVariant } = useContent();
 
   const apply = useCallback((visit: Visit, view: BookingView) => {
     const run = async () => {
@@ -27,7 +28,7 @@ export function useVisitSync() {
     const next = (queue.get(visit.ref) ?? Promise.resolve()).then(run, run);
     queue.set(visit.ref, next);
     return next;
-  }, [updateVisit, reminders]);
+  }, [updateVisit, reminders, findVariant]);
 
   const refresh = useCallback(async (visit: Visit) => apply(visit, (await getBooking(visit.ref, visit.token)).booking), [apply]);
   return { apply, refresh };

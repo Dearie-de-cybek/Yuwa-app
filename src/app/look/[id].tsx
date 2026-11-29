@@ -7,8 +7,8 @@ import { Section } from "@/components/blocks";
 import { Heart } from "@/components/heart";
 import { Screen } from "@/components/screen";
 import { Body, Button, Display, Photo } from "@/components/ui";
-import { bySlug, fmtPrice, startingPrice } from "@/content/services";
-import { work } from "@/content/work";
+import { fmtPrice, startingPrice } from "@/content/services";
+import { useContent } from "@/lib/content";
 import { c, radius } from "@/theme";
 
 const close = () => (router.canGoBack() ? router.back() : router.replace("/lookbook"));
@@ -18,6 +18,7 @@ export default function Look() {
   const { height } = useWindowDimensions();
   const scroll = useRef<ScrollViewInstance>(null);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
+  const { work, bySlug } = useContent();
   const w = work.find((x) => x.id === id);
   if (!w) return <Screen title="Look" back={close} standalone><Body>That look is no longer here.</Body></Screen>;
 
@@ -29,14 +30,14 @@ export default function Look() {
   return (
     <Screen title={w.title} subtitle={w.category} back={close} right={<Heart id={w.id} title={w.title} />} standalone scrollRef={scroll}
       footer={<Button title="Book this style  →" onPress={() => { close(); router.navigate({ pathname: "/book", params: { collection: w.service } }); }} />}>
-      <Photo src={w.src!} alt={w.alt} width={1000} style={{ height: Math.min(height * 0.56, 560), borderRadius: radius.card }} />
+      <Photo src={w.image.src} alt={w.image.alt} width={1000} style={{ height: Math.min(height * 0.56, 560), borderRadius: radius.card }} />
       {service && (
         <View style={{ backgroundColor: c.blush, borderRadius: 22, padding: 16, gap: 2 }}>
           <Display size={22}>{service.title}</Display>
           <Body size={13}>{service.blurb}{from !== null ? ` From ${fmtPrice(from)}.` : ""}</Body>
         </View>
       )}
-      {w.ref && <Body size={11} color={c.muted}>Reference photo by {w.ref.author} / Unsplash. Not Yuwa&apos;s work.</Body>}
+      {!!w.image.author && <Body size={11} color={c.muted}>Reference photo by {w.image.author} / Unsplash. Not Yuwa&apos;s work.</Body>}
       <Section title="More like this" />
       <Masonry items={more} />
     </Screen>

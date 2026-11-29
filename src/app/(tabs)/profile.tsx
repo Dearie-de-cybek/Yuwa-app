@@ -7,8 +7,7 @@ import { Field, Row, Section, card } from "@/components/blocks";
 import { Icon } from "@/components/icon";
 import { Screen, initials } from "@/components/screen";
 import { Body, Button, Display } from "@/components/ui";
-import { site } from "@/content/site";
-import { work } from "@/content/work";
+import { useContent } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { isUpcoming } from "@/lib/visits";
 import { c, font } from "@/theme";
@@ -17,6 +16,7 @@ const legal = (doc: "terms" | "privacy") => router.push({ pathname: "/legal/[doc
 
 export default function Profile() {
   const { contact, setContact, visits, saved, reminders, setReminders, clearAll } = useStore();
+  const { site, work } = useContent();
   const [form, setForm] = useState(contact);
   const [note, setNote] = useState("");
   const [clearing, setClearing] = useState(false);
@@ -36,7 +36,7 @@ export default function Profile() {
   return (
     <Screen title="Profile" subtitle="Saved on this phone" right={<View style={{ width: 44 }} />}>
       <View>
-        <Board photos={(saved.length ? work.filter((w) => saved.includes(w.id)) : [work[10], work[5], work[18]]).map((w) => w.src!)} height={160} />
+        <Board photos={(saved.length ? work.filter((w) => saved.includes(w.id)) : work.slice(5, 8)).map((w) => w.image.src)} height={160} />
         <View style={{ alignItems: "center", marginTop: -40, gap: 4 }}>
           <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: c.rose, borderWidth: 4, borderColor: c.porcelain, alignItems: "center", justifyContent: "center" }}>
             <Display size={30} color={c.white}>{initials(contact.name) || "Y"}</Display>
