@@ -2,6 +2,8 @@
 
 Expo SDK 58 · React Native · Expo Router · TypeScript. Same pink system, fonts, logo, sticker and receipt as the website.
 
+Before changing any screen, read [DESIGN.md](DESIGN.md).
+
 ## Run it
 
 The app books through the website, so start both (same computer):
