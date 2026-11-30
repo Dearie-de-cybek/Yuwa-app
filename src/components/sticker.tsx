@@ -1,8 +1,8 @@
 // The animated booking sticker from the website: a spinning ring around a braid that keeps braiding (lipstick for makeup).
-import { useEffect, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Platform, View } from "react-native";
+import { Animated, View } from "react-native";
 import Svg, { Circle, Defs, G, Path, Rect, Text, TextPath } from "react-native-svg";
 import { c, font } from "@/theme";
+import { useLoop } from "./motion";
 
 const P = 72;
 const COLOURS = [c.rose, c.berry, c.pink];
@@ -18,29 +18,6 @@ const pieces = COLOURS.flatMap((colour, s) => {
   });
 }).sort((a, b) => Number(a.over) - Number(b.over));
 
-export function useReduceMotion() {
-  const [reduce, setReduce] = useState(false);
-  useEffect(() => {
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduce);
-    const sub = AccessibilityInfo.addEventListener("reduceMotionChanged", setReduce);
-    return () => sub.remove();
-  }, []);
-  return reduce;
-}
-
-/** 0 -> 1, forever. Holds still when the user asks for reduced motion. */
-export function useLoop(duration: number) {
-  const [v] = useState(() => new Animated.Value(0));
-  const reduce = useReduceMotion();
-  useEffect(() => {
-    if (reduce) { v.setValue(0); return; }
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration, easing: Easing.linear, useNativeDriver: Platform.OS !== "web" }));
-    a.start();
-    return () => a.stop();
-  }, [reduce, duration, v]);
-  return v;
-}
-
 export function Sticker({ kind = "braid", size = 112 }: { kind?: "braid" | "makeup"; size?: number }) {
   const spin = useLoop(18000);
   const flow = useLoop(3600);
@@ -54,8 +31,8 @@ export function Sticker({ kind = "braid", size = 112 }: { kind?: "braid" | "make
         <Svg width={size} height={size} viewBox="0 0 120 120">
           <Defs><Path id="ring" d="M60 60 m0 -45.5 a45.5 45.5 0 1 1 0 91 a45.5 45.5 0 1 1 0 -91" /></Defs>
           <Circle cx="60" cy="60" r="56" fill={c.ink} />
-          <Text fill={c.porcelain} fontSize="10.5" fontFamily={font.bold} letterSpacing="1">
-            {/* textLength matches the ring's circumference so the words never run over themselves. */}
+          <Text fill={c.porcelain} fontSize="9" fontFamily={font.bold} letterSpacing="0.6">
+            {/* textLength spreads the words round the ring on web. Android ignores it, so the size is set to fit without it. */}
             <TextPath href="#ring" textLength="283">YOUR MOMENT ✿ YUWA ✿ YOUR MOMENT ✿ YUWA ✿</TextPath>
           </Text>
         </Svg>

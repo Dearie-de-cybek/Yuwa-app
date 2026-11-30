@@ -1,35 +1,81 @@
-// A short list of bookings. Tap one to see what to do with it.
+// The next booking big, the rest as short rows. Tap one to see what to do with it.
 import { router } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
-import { Col, Cols, PhotoTile } from "@/components/bento";
-import { StatusPill, card } from "@/components/blocks";
+import { Notice, Progress, Segmented, StatusPill, card } from "@/components/blocks";
+import { Empty } from "@/components/browse";
+import { Icon } from "@/components/icon";
+import { Enter } from "@/components/motion";
 import { Screen } from "@/components/screen";
-import { Body, Chip, Display, Italic, Label, Photo, Press } from "@/components/ui";
-import { useContent } from "@/lib/content";
-import { dateParts, t12 } from "@/lib/format";
+import { Body, Button, Display, Label, Photo, Press } from "@/components/ui";
+import { serviceImage } from "@/content/images";
+import { findVariant } from "@/content/services";
+import { dateParts, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
-import { c, font } from "@/theme";
+import { c, radius } from "@/theme";
 
-function VisitCard({ visit }: { visit: Visit }) {
+const open = (ref: string, action?: "move") => router.push({ pathname: "/visit/[ref]", params: action ? { ref, action } : { ref } });
+const shown = (visit: Visit) => (!isUpcoming(visit) && visit.status === "confirmed" ? "done" : visit.status);
+
+function Hero({ visit }: { visit: Visit }) {
+  const v = findVariant(visit.serviceId);
+  if (!v) return null;
   const p = dateParts(visit.date);
-  const v = useContent().findVariant(visit.serviceId);
-  const past = !isUpcoming(visit) && visit.status === "confirmed";
+  const prep = v.collection.prep.length;
+  const canMove = visit.status === "confirmed" && visit.canReschedule;
   return (
-    <Press onPress={() => router.push({ pathname: "/visit/[ref]", params: { ref: visit.ref } })} style={[card, { flexDirection: "row", gap: 12, padding: 8 }]}>
-      <View style={{ width: 96, height: 116, borderRadius: 18, overflow: "hidden" }}>
-        {v && <Photo src={v.collection.image.src} alt="" width={300} style={{ flex: 1 }} />}
-        <View style={{ position: "absolute", left: 6, bottom: 6, backgroundColor: c.porcelain, borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, alignItems: "center" }}>
-          <Display size={20}>{p.day}</Display>
-          <Label size={8} color={c.rose}>{p.month}</Label>
+    <View style={[card, { padding: 8, gap: 14 }]}>
+      <Press onPress={() => open(visit.ref)} sink={0.98} accessibilityLabel={`${v.name}, ${prettyDate(visit.date)} at ${t12(visit.time)}`} style={{ gap: 14 }}>
+        <View>
+          <Photo src={serviceImage[v.collection.slug].src} alt="" width={800} top="22%" style={{ height: 170, borderRadius: 18 }} />
+          <View style={{ position: "absolute", left: 10, top: 10, backgroundColor: c.porcelain, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, alignItems: "center" }}>
+            <Display size={24} leading={1.12}>{p.day}</Display>
+            <Label size={9} color={c.rose}>{p.month}</Label>
+          </View>
+          <View style={{ position: "absolute", right: 10, top: 10 }}><StatusPill status={shown(visit)} /></View>
         </View>
+        <View style={{ paddingHorizontal: 8, gap: 8 }}>
+          <View>
+            <Body size={12} color={c.muted}>{v.collection.title}</Body>
+            <Display size={22}>{v.name}</Display>
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Icon name="calendar" size={16} color={c.rose} /><Body size={13}>{prettyDate(visit.date)}</Body></View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Icon name="clock" size={16} color={c.rose} /><Body size={13}>{t12(visit.time)} · {shortDuration(v.mins)}</Body></View>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Progress value={prep ? visit.prepDone.length / prep : 0} style={{ flex: 1 }} />
+            <Body size={12} weight="semi" color={c.muted}>Prep {visit.prepDone.length}/{prep}</Body>
+          </View>
+        </View>
+      </Press>
+      <View style={{ flexDirection: "row", gap: 8, paddingBottom: 2 }}>
+        {canMove && <Button tone="blush" title="Reschedule" onPress={() => open(visit.ref, "move")} style={{ flex: 1 }} />}
+        <Button title={visit.status === "pending" ? `Pay $${visit.fee}` : "Open booking"} trailing="arrow" onPress={() => open(visit.ref)} style={{ flex: 1 }} />
       </View>
-      <View style={{ flex: 1, justifyContent: "center", gap: 6 }}>
-        <StatusPill status={past ? "done" : visit.status} />
-        <Body size={15} numberOfLines={2} style={{ fontFamily: font.semi }}>{v?.name ?? visit.serviceName ?? "Appointment"}</Body>
-        <Body size={12} color={c.muted}>{p.dow} · {t12(visit.time)}  →</Body>
+    </View>
+  );
+}
+
+function VisitRow({ visit }: { visit: Visit }) {
+  const v = findVariant(visit.serviceId);
+  return (
+    <Press onPress={() => open(visit.ref)} sink={0.98} accessibilityLabel={`${v?.name ?? "Appointment"}, ${prettyDate(visit.date)}`}
+      style={[card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 8 }]}>
+      <View style={{ width: 72, height: 80, borderRadius: 16, overflow: "hidden", backgroundColor: c.dusty }}>
+        {v && <Photo src={serviceImage[v.collection.slug].src} alt="" width={240} style={{ flex: 1 }} />}
       </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <StatusPill status={shown(visit)} />
+        <Body size={15} weight="semi" numberOfLines={1}>{v?.name ?? "Appointment"}</Body>
+        <Body size={12} color={c.muted}>{prettyDate(visit.date)} · {t12(visit.time)}</Body>
+      </View>
+      {visit.status === "pending" && isUpcoming(visit) ? (
+        <View style={{ height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.ink, justifyContent: "center", marginRight: 6 }}>
+          <Body size={13} weight="bold" color={c.butter}>Pay ${visit.fee}</Body>
+        </View>
+      ) : <View style={{ marginRight: 8 }}><Icon name="next" size={18} color={c.muted} /></View>}
     </Press>
   );
 }
@@ -44,26 +90,18 @@ export default function Visits() {
   const list = tab === "upcoming" ? upcoming : past;
 
   return (
-    <Screen title="My visits" subtitle="Tap a booking to change it" refreshing={refreshing} onRefresh={pull}
-      below={
-        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingTop: 12 }}>
-          <Chip title={`Upcoming (${upcoming.length})`} active={tab === "upcoming"} onPress={() => setTab("upcoming")} />
-          <Chip title={`Past (${past.length})`} active={tab === "past"} onPress={() => setTab("past")} />
-        </View>
-      }>
-      {offline && <Body size={13} color={c.rose} accessibilityRole="alert">Couldn&apos;t check for updates. Showing what was saved.</Body>}
-      {list.map((v) => <VisitCard key={v.ref} visit={v} />)}
-      {ready && list.length === 0 && (
-        <View style={{ gap: 14 }}>
-          <Display size={26} style={{ textAlign: "center", marginTop: 8 }}>{tab === "upcoming" ? <>Nothing booked <Italic>yet.</Italic></> : <>No past <Italic>visits.</Italic></>}</Display>
-          <Body size={13} color={c.muted} style={{ textAlign: "center" }}>Bookings you make in this app appear here, with your prep list.</Body>
-          <PhotoTile large height={240} src={app.startImage.src} badge={app.startBadge} title="Book a visit" hint="Choose a style  →" onPress={() => router.navigate("/book")} />
-          <Cols>
-            <Col><PhotoTile height={150} src={lookbook.allCover.src} title="Browse looks" hint="Lookbook  →" onPress={() => router.navigate("/lookbook")} /></Col>
-            <Col><PhotoTile height={150} src={app.consultImage.src} title="Free consult" hint="15 min  →" onPress={() => router.navigate({ pathname: "/book", params: { service: String(book.consultServiceId) } })} /></Col>
-          </Cols>
-        </View>
-      )}
+    <Screen title="My visits" subtitle="Tap a booking to change it" refreshing={refreshing} onRefresh={pull} gap={18}>
+      <Segmented value={tab} onChange={setTab} options={[["upcoming", `Upcoming · ${upcoming.length}`], ["past", `Past · ${past.length}`]]} />
+      {offline && <Notice icon="info">Couldn&apos;t check for updates. Showing what was saved.</Notice>}
+      <View key={tab} style={{ gap: 14 }}>
+        {list.map((v, i) => <Enter key={v.ref} index={i}>{tab === "upcoming" && i === 0 ? <Hero visit={v} /> : <VisitRow visit={v} />}</Enter>)}
+        {ready && list.length === 0 && (
+          <Empty title={tab === "upcoming" ? "Nothing booked yet" : "No past visits"} text="Bookings you make in this app appear here, with your prep list.">
+            <Button title="Book a visit" arrow onPress={() => router.navigate("/book")} style={{ alignSelf: "stretch" }} />
+            <Button tone="blush" title="Browse looks" onPress={() => router.navigate("/lookbook")} style={{ alignSelf: "stretch" }} />
+          </Empty>
+        )}
+      </View>
     </Screen>
   );
 }

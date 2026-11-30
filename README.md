@@ -1,6 +1,6 @@
 # Yuwa Hair World - mobile app
 
-Expo SDK 58 · React Native · Expo Router · TypeScript. Same pink system, fonts, logo, sticker and receipt as the website.
+Expo SDK 58 · React Native · Expo Router · TypeScript. Same pink system, logo, sticker and receipt as the website. Type is Plus Jakarta Sans (upright), with League Gothic for the wordmark.
 
 Before changing any screen, read [DESIGN.md](DESIGN.md).
 
@@ -19,15 +19,16 @@ If the phone cannot load times, allow Node through the Windows firewall on priva
 
 | Tab | Does |
 |---|---|
-| Home | Search, bento board (next step, services, saved board, how it works), fresh looks, story tiles |
-| Looks | Search, photo categories, staggered grid; a look page with "Book this style" and "More like this" |
-| Book | Three steps with a progress bar: service (photo tiles, then options), time, details and fee |
+| Home | Greeting, search, booking banner, next visit, style filter, popular services, fresh looks |
+| Looks | Search, style and service filters, saved looks, staggered grid; a look page with its options, "Book this style" and "More like this" |
+| Book | Three numbered steps: style (then its options), month calendar and times, details and fee |
 | Visits | Upcoming and past list; open one to pay, reschedule, cancel or tick off prep |
 | Profile | Your details (prefill bookings), reminders switch, help, legal, clear phone data |
 
-Also: launch splash, three-screen intro on first run (replay from Profile), and a "How it works" screen.
-Every screen uses `src/components/screen.tsx`: header, content, pinned next action. Photo tiles and grids live in
-`src/components/bento.tsx`; every tile must say what tapping it does.
+Also: launch splash, four-slide intro on first run (swipe or tap; replay from Profile), and a "How it works" screen.
+Every screen uses `src/components/screen.tsx`: heading, content, floating next action. The tab bar is
+`src/components/tab-bar.tsx`; search, chips and the look grid are in `src/components/browse.tsx`; shared motion is in
+`src/components/motion.tsx` (transform and opacity, still when the phone asks for reduced motion).
 
 Fees and terms come from the Yuwa CRM. Clients pay the booking fee or, if switched on, the full price. Payment opens the website's checkout in an
 in-app browser: Stripe when the website has a key, a pretend page in local development.

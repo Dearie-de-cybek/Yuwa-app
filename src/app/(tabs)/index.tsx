@@ -1,113 +1,168 @@
-// Home as a bento board: the big tile is what to do next, the rest are doors into the app.
+// Home: a greeting, search, the way into booking, then services and fresh looks.
 import { router } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
-import { Board, Col, Cols, ColourTile, GAP, Masonry, PhotoTile, SearchBar } from "@/components/bento";
-import { Section } from "@/components/blocks";
+import { Section, card } from "@/components/blocks";
+import { Chips, Empty, LookGrid, SearchBar, categories, type Category } from "@/components/browse";
 import { Icon } from "@/components/icon";
-import { Screen } from "@/components/screen";
+import { Logo } from "@/components/logo";
+import { Enter } from "@/components/motion";
+import { Screen, initials } from "@/components/screen";
 import { Sticker } from "@/components/sticker";
-import { Body, Display, Label, Press } from "@/components/ui";
-import type { Service as Collection } from "@/content/model";
-import { fmtPrice, startingPrice } from "@/content/services";
-import type { WorkItem } from "@/content/work";
-import { useContent } from "@/lib/content";
-import { prettyDate, t12 } from "@/lib/format";
-import { useStore } from "@/lib/store";
+import { Accent, Body, Display, Label, Photo, Press, RoundButton } from "@/components/ui";
+import { img, serviceImage } from "@/content/images";
+import { collections, findVariant, fmtPrice, startingPrice, type Collection } from "@/content/services";
+import { work } from "@/content/work";
+import { dateParts, hourRange, t12 } from "@/lib/format";
+import { useStore, type Visit } from "@/lib/store";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
-import { c } from "@/theme";
+import { c, radius, shadow } from "@/theme";
 
 const book = (params?: { collection?: string; service?: string }) => router.navigate({ pathname: "/book", params });
+const CONSULT = "59433565";
+const FRESH = [work[1], work[12], work[9], work[8], work[0], work[5], work[3], work[7]];
 
-/** A service collection as a photo tile with its starting price. */
-function Service({ col, height }: { col?: Collection; height: number }) {
-  if (!col) return null;
+function NextVisit({ visit }: { visit: Visit }) {
+  const v = findVariant(visit.serviceId);
+  if (!v) return null;
+  const p = dateParts(visit.date);
+  const prep = v.collection.prep.length;
+  return (
+    <Press onPress={() => router.push({ pathname: "/visit/[ref]", params: { ref: visit.ref } })} accessibilityLabel={`Your next visit, ${p.dow} ${p.day} ${p.month}, ${v.name}`}
+      style={[card, { flexDirection: "row", alignItems: "center", gap: 14, padding: 12 }]}>
+      <View style={{ width: 58, height: 64, borderRadius: 16, backgroundColor: c.blush, alignItems: "center", justifyContent: "center" }}>
+        <Label size={9} color={c.rose}>{p.dow}</Label>
+        <Display size={24} leading={1.12}>{p.day}</Display>
+        <Label size={9} color={c.muted}>{p.month}</Label>
+      </View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Label size={9} color={c.rose}>{visit.status === "pending" ? "Pay to confirm" : "Your next visit"}</Label>
+        <Body size={15} weight="semi" numberOfLines={1}>{v.name}</Body>
+        <Body size={12} color={c.muted} numberOfLines={1}>
+          {t12(visit.time)} · {visit.status === "pending" ? `$${visit.fee} fee due` : `prep ${visit.prepDone.length} of ${prep} done`}
+        </Body>
+      </View>
+      <Icon name="next" color={c.muted} size={20} />
+    </Press>
+  );
+}
+
+function ServiceCard({ col }: { col: Collection }) {
   const from = startingPrice(col);
-  return <PhotoTile src={col.image.src} title={col.title} hint={from !== null ? `From ${fmtPrice(from)}  →` : "See options  →"} height={height} onPress={() => book({ collection: col.slug })} />;
+  return (
+    <Press onPress={() => book({ collection: col.slug })} accessibilityLabel={`${col.title}, from ${fmtPrice(from)}`} style={[card, { width: 200, padding: 8, gap: 10 }]}>
+      <Photo src={serviceImage[col.slug].src} alt="" width={400} style={{ height: 150, borderRadius: 18 }} />
+      <View style={{ paddingHorizontal: 6, paddingBottom: 6, gap: 6 }}>
+        <Body size={15} weight="semi" numberOfLines={1}>{col.title}</Body>
+        <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
+          <View>
+            <Body size={12} color={c.muted}>From</Body>
+            <Display size={20} color={c.rose}>{fmtPrice(from)}</Display>
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingBottom: 3 }}>
+            <Icon name="clock" size={14} color={c.muted} />
+            <Body size={12} color={c.muted}>{hourRange(col.variants)}</Body>
+          </View>
+        </View>
+      </View>
+    </Press>
+  );
 }
 
 export default function Home() {
-  const { visits, saved, contact } = useStore();
+  const { visits, contact } = useStore();
   const { refreshing, pull } = useRefreshVisits();
   const { app, settings, book: page, home, collections, work, referencePhotos, findVariant } = useContent();
   const pick = (...at: number[]) => at.map((i) => work[i]).filter((w): w is WorkItem => !!w);
   const [query, setQuery] = useState("");
+  const [category, setCategory] = useState<Category>("All");
   const upcoming = visits.filter(isUpcoming).sort(soonestFirst);
   const next = upcoming[0];
-  const nextService = next && findVariant(next.serviceId);
   const first = contact.name.trim().split(/\s+/)[0];
-  const savedLooks = work.filter((w) => saved.includes(w.id));
+  const letters = initials(contact.name);
+  const pick = category === "All" || category === "Saved" ? null : categories[category];
+  const services = collections.filter((col) => col.slug !== "care-consultation" && (!pick || pick.services.includes(col.slug)));
+  const looks = (pick ? work.filter((w) => w.category === pick.work) : FRESH).slice(0, 8);
+  const lookbook = () => router.navigate({ pathname: "/lookbook", params: { filter: category } });
 
   const search = () => {
-    if (!query.trim()) return;
-    router.navigate({ pathname: "/lookbook", params: { q: query.trim() } });
+    router.navigate({ pathname: "/lookbook", params: query.trim() ? { q: query.trim() } : { filter: "All" } });
     setQuery("");
   };
 
   return (
-    <Screen title={first ? `Hi, ${first}` : "Welcome to Yuwa"} subtitle={app.homeGreeting} refreshing={refreshing} onRefresh={pull}
-      below={<View style={{ paddingHorizontal: 16, paddingTop: 12 }}><SearchBar value={query} onChangeText={setQuery} onSubmitEditing={search} /></View>}>
-      <View style={{ gap: GAP }}>
-        {next && nextService ? (
-          <PhotoTile large height={300} src={nextService.collection.image.src}
-            badge={next.status === "pending" ? "Pay to confirm" : "Your next visit"}
-            title={`${prettyDate(next.date)}, ${t12(next.time)}`}
-            hint={next.status === "pending" ? `Finish booking: pay $${next.charge ?? next.fee}  →` : "Prep, move or cancel  →"}
-            onPress={() => router.push({ pathname: "/visit/[ref]", params: { ref: next.ref } })} />
-        ) : (
-          <PhotoTile large height={320} src={app.startImage.src} badge={app.startBadge} title={app.startTitle}
-            hint={`Style → time → $${settings.bookingFee} fee, off your price  →`} onPress={() => book()} />
-        )}
-
-        <Cols>
-          <Col><Service col={collections[0]} height={250} /></Col>
-          <Col>
-            <ColourTile tone="butter" height={150} title="Free consult" hint="15 min, no fee" onPress={() => book({ service: String(page.consultServiceId) })} art={<Sticker size={68} />} />
-            <ColourTile tone="ink" height={90} title="My visits" hint={`${upcoming.length} upcoming`} onPress={() => router.navigate("/visits")} />
-          </Col>
-        </Cols>
-
-        <Cols>
-          <Col><Service col={collections[1]} height={190} /></Col>
-          <Col><Service col={collections[5]} height={190} /></Col>
-        </Cols>
-
-        <Press onPress={() => router.navigate({ pathname: "/lookbook", params: { filter: saved.length ? "Saved" : "All" } })} accessibilityLabel="Your saved looks"
-          style={{ backgroundColor: c.white, borderRadius: 28, padding: 8, borderWidth: 1.5, borderColor: c.blush }}>
-          <Board photos={(savedLooks.length ? savedLooks : pick(5, 2, 7)).map((w) => w.image.src)} />
-          <View style={{ flexDirection: "row", alignItems: "center", padding: 10, gap: 10 }}>
-            <View style={{ flex: 1 }}>
-              <Display size={20}>{savedLooks.length ? "Your saved looks" : "Start your board"}</Display>
-              <Body size={12} color={c.muted}>{savedLooks.length ? `${savedLooks.length} saved for your appointment` : "Tap a heart on any look to save it"}</Body>
-            </View>
-            <Icon name="next" color={c.rose} />
-          </View>
-        </Press>
-
-        <Cols>
-          <Col>
-            <ColourTile tone="rose" height={150} title="How booking works" hint={`Refund if you cancel ${settings.freeChangeHours}h ahead`} onPress={() => router.push("/guide")} art={<Icon name="info" color={c.butter} size={30} />} />
-            <Service col={collections[2]} height={170} />
-          </Col>
-          <Col>
-            <Service col={collections[4]} height={230} />
-            <Service col={collections[3]} height={90} />
-          </Col>
-        </Cols>
+    <Screen refreshing={refreshing} onRefresh={pull} gap={22}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Logo size={40} />
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <RoundButton icon="bell" label={next ? "Reminders: you have a visit coming up" : "Your visits"} onPress={() => (next ? router.push({ pathname: "/visit/[ref]", params: { ref: next.ref } }) : router.navigate("/visits"))}>
+            {!!next && <View style={{ position: "absolute", top: 10, right: 11, width: 9, height: 9, borderRadius: 5, backgroundColor: c.rose, borderWidth: 1.5, borderColor: c.white }} />}
+          </RoundButton>
+          <Press onPress={() => router.navigate("/profile")} accessibilityLabel="Open your profile" sink={0.92}
+            style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: c.butter, alignItems: "center", justifyContent: "center" }}>
+            {letters ? <Label size={13}>{letters}</Label> : <Icon name="user" size={20} />}
+          </Press>
+        </View>
       </View>
 
-      <Section title="Fresh looks" action="All looks" onAction={() => router.navigate({ pathname: "/lookbook", params: { filter: "All" } })} />
-      <Masonry items={pick(1, 13, 19, 10, 11, 8)} />
+      <Enter>
+        <Display accessibilityRole="header">{first ? `Hi, ${first}` : "Hi there"}</Display>
+        <Display><Accent>what’s the look</Accent> this time?</Display>
+      </Enter>
 
-      <Section title={home.storyTitle} />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: GAP }}>
-        {home.chapters.map((ch, i) => (
-          <View key={`${ch.when}-${i}`} style={{ width: 220 }}>
-            <PhotoTile height={270} src={ch.image.src} badge={ch.when} title={`${ch.title} ${ch.accent}`} onPress={() => router.push("/guide")} />
+      <Enter index={1}>
+        <SearchBar value={query} onChangeText={setQuery} onSubmitEditing={search} onFilter={search} filterLabel="Search the lookbook" />
+      </Enter>
+
+      <Enter index={2}>
+        <Press onPress={() => book()} accessibilityLabel="Book your next look" sink={0.98}
+          style={{ height: 196, borderRadius: 28, backgroundColor: c.ink, overflow: "hidden", flexDirection: "row" }}>
+          <View style={{ flex: 1, paddingVertical: 22, paddingLeft: 22, justifyContent: "space-between", zIndex: 1 }}>
+            <View style={{ gap: 8 }}>
+              <Label color={c.butter}>Book in three steps</Label>
+              <Display size={28} color={c.porcelain} leading={1.16}>Book your{"\n"}<Accent color={c.pink}>next look</Accent></Display>
+            </View>
+            <View style={{ alignSelf: "flex-start", height: 44, paddingLeft: 18, paddingRight: 6, borderRadius: radius.pill, backgroundColor: c.butter, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Body size={14} weight="bold">Book now</Body>
+              <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: c.ink, alignItems: "center", justifyContent: "center" }}><Icon name="arrow" color={c.butter} size={16} /></View>
+            </View>
           </View>
-        ))}
-      </ScrollView>
-      {referencePhotos && <Label size={9} color={c.muted} style={{ textAlign: "center" }}>Reference photos, not Yuwa&apos;s own work</Label>}
+          <Photo src={img.braidBun.src} alt={img.braidBun.alt} width={400} top="20%" style={{ width: "42%", height: "100%", borderTopLeftRadius: 80, borderBottomLeftRadius: 80 }} />
+          <View style={{ position: "absolute", left: "47%", bottom: -18 }} pointerEvents="none"><Sticker size={84} /></View>
+        </Press>
+      </Enter>
+
+      {next && <Enter index={3}><NextVisit visit={next} /></Enter>}
+
+      <View style={{ gap: 14 }}>
+        <Section title="Browse by style" action="See all" onAction={lookbook} />
+        <Chips<Category> value={category} onChange={setCategory} options={[["All", "All"], ["Braids", "Braids"], ["Cornrows", "Cornrows"], ["Wigs", "Wigs"], ["Makeup", "Makeup"]]}
+          covers={Object.fromEntries(Object.entries(categories).map(([k, v]) => [k, v.cover]))} />
+      </View>
+
+      <View style={{ gap: 10 }}>
+        <Section title="Popular services" action="All services" onAction={() => book()} />
+        <ScrollView key={category} horizontal showsHorizontalScrollIndicator={false} decelerationRate="fast" snapToInterval={212}
+          style={{ marginHorizontal: -20 }} contentContainerStyle={{ gap: 12, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 14 }}>
+          {services.map((col, i) => <Enter key={col.slug} index={i} y={0} x={18}><ServiceCard col={col} /></Enter>)}
+        </ScrollView>
+      </View>
+
+      <Press onPress={() => book({ service: CONSULT })} accessibilityLabel="Free 15-minute consult"
+        style={{ flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: radius.card, backgroundColor: c.butter, marginTop: -8, boxShadow: shadow.soft }}>
+        <Icon name="chat" size={26} />
+        <View style={{ flex: 1 }}>
+          <Body size={15} weight="bold">Not sure what suits you?</Body>
+          <Body size={13}>Free 15-minute consult, no booking fee</Body>
+        </View>
+        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: c.ink, alignItems: "center", justifyContent: "center" }}><Icon name="arrow" color={c.butter} size={18} /></View>
+      </Press>
+
+      <View style={{ gap: 14 }}>
+        <Section title="Fresh looks" action="Lookbook" onAction={lookbook} />
+        {looks.length ? <LookGrid key={category} items={looks} /> : <Empty title="No looks here yet" text="Try another style." />}
+        <Body size={11} color={c.muted} style={{ textAlign: "center" }}>Reference photos for mood, not Yuwa&apos;s own work.</Body>
+      </View>
     </Screen>
   );
 }

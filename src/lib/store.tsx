@@ -11,9 +11,9 @@ export type Visit = BookingView & {
   prepDone: string[];
 };
 export type Contact = { name: string; email: string; phone: string };
-type State = { visits: Visit[]; saved: string[]; contact: Contact; onboarded: boolean; reminders: boolean; tips: string[] };
+type State = { visits: Visit[]; saved: string[]; contact: Contact; onboarded: boolean; reminders: boolean };
 
-const empty: State = { visits: [], saved: [], contact: { name: "", email: "", phone: "" }, onboarded: false, reminders: true, tips: [] };
+const empty: State = { visits: [], saved: [], contact: { name: "", email: "", phone: "" }, onboarded: false, reminders: true };
 const KEY = "yuwa.v2";
 
 type Store = State & {
@@ -26,7 +26,6 @@ type Store = State & {
   setContact: (contact: Contact) => void;
   finishIntro: (name?: string) => void;
   setReminders: (on: boolean) => void;
-  dismissTip: (id: string) => void;
   clearAll: () => void;
 };
 
@@ -58,14 +57,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const setContact = useCallback((contact: Contact) => setState((s) => ({ ...s, contact })), []);
   const finishIntro = useCallback((name?: string) => setState((s) => ({ ...s, onboarded: true, contact: { ...s.contact, name: name?.trim() || s.contact.name } })), []);
   const setReminders = useCallback((reminders: boolean) => setState((s) => ({ ...s, reminders })), []);
-  const dismissTip = useCallback((id: string) => setState((s) => ({ ...s, tips: [...s.tips, id] })), []);
   const clearAll = useCallback(() => setState((s) => {
     s.visits.forEach((v) => cancelReminder(v.reminderId));
     return { ...empty, onboarded: true };
   }), []);
 
   return (
-    <Ctx value={{ ...state, ready, addVisit, updateVisit, removeVisit, togglePrep, toggleSaved, setContact, finishIntro, setReminders, dismissTip, clearAll }}>
+    <Ctx value={{ ...state, ready, addVisit, updateVisit, removeVisit, togglePrep, toggleSaved, setContact, finishIntro, setReminders, clearAll }}>
       {children}
     </Ctx>
   );

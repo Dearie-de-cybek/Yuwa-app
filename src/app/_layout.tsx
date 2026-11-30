@@ -1,6 +1,9 @@
-import { Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold } from "@expo-google-fonts/figtree";
-import { Fraunces_400Regular, Fraunces_400Regular_Italic } from "@expo-google-fonts/fraunces";
 import { LeagueGothic_400Regular } from "@expo-google-fonts/league-gothic";
+import { PlusJakartaSans_400Regular } from "@expo-google-fonts/plus-jakarta-sans/400Regular";
+import { PlusJakartaSans_500Medium } from "@expo-google-fonts/plus-jakarta-sans/500Medium";
+import { PlusJakartaSans_600SemiBold } from "@expo-google-fonts/plus-jakarta-sans/600SemiBold";
+import { PlusJakartaSans_700Bold } from "@expo-google-fonts/plus-jakarta-sans/700Bold";
+import { PlusJakartaSans_800ExtraBold } from "@expo-google-fonts/plus-jakarta-sans/800ExtraBold";
 import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { Stack } from "expo-router/stack";
@@ -18,8 +21,8 @@ LogBox.ignoreLogs([/expo-notifications/]);
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
-    Fraunces_400Regular, Fraunces_400Regular_Italic, LeagueGothic_400Regular,
-    Figtree_400Regular, Figtree_600SemiBold, Figtree_700Bold,
+    PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold,
+    LeagueGothic_400Regular,
   });
   useEffect(() => { if (loaded || error) SplashScreen.hideAsync(); }, [loaded, error]);
   if (!loaded && !error) return null;
@@ -27,14 +30,14 @@ export default function RootLayout() {
   return (
     <ContentProvider>
     <StoreProvider>
-      <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.porcelain } }}>
+      <StatusBar style="dark" />
+      <Stack screenOptions={{ headerShown: false, animation: "slide_from_right", contentStyle: { backgroundColor: c.porcelain } }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="welcome" options={{ animation: "fade", gestureEnabled: false }} />
         <Stack.Screen name="visit/[ref]" />
         <Stack.Screen name="guide" />
-        <Stack.Screen name="legal/[doc]" options={{ presentation: "modal" }} />
-        <Stack.Screen name="look/[id]" />
+        <Stack.Screen name="legal/[doc]" options={{ presentation: "modal", animation: "slide_from_bottom" }} />
+        <Stack.Screen name="look/[id]" options={{ animation: "fade_from_bottom" }} />
       </Stack>
       <Splash />
     </StoreProvider>

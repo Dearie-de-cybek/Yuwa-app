@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { fmtDuration, fmtPrice } from "@/content/services";
+import { feeFor, policy } from "@/content/policy";
+import { findVariant, fmtPrice } from "@/content/services";
+import { shortDuration } from "@/lib/format";
 import type { Payment } from "@/lib/api";
-import { useContent } from "@/lib/content";
-import type { Visit } from "@/lib/store";
-import { c, font } from "@/theme";
+import { c } from "@/theme";
 import { Logo } from "./logo";
 import { Sticker } from "./sticker";
-import { Body, DashLine, Display, Italic, Label, Poster } from "./ui";
+import { Accent, Body, DashLine, Display, Label } from "./ui";
 
 function Torn({ width, flip }: { width: number; flip?: boolean }) {
   const n = Math.max(1, Math.round(width / 16));
@@ -26,9 +26,9 @@ const Rule = () => <DashLine style={{ marginVertical: 16 }} />;
 
 const Line = ({ label, value }: { label: string; value: string }) => (
   <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 8, marginBottom: 10 }}>
-    <Label size={11}>{label}</Label>
+    <Label>{label}</Label>
     <DashLine dots style={{ flex: 1, minWidth: 12, marginBottom: 4 }} />
-    <Body size={14} selectable style={{ fontFamily: font.semi, maxWidth: "65%", textAlign: "right" }}>{value}</Body>
+    <Body size={14} weight="semi" selectable style={{ maxWidth: "65%", textAlign: "right" }}>{value}</Body>
   </View>
 );
 
@@ -66,15 +66,15 @@ export function Receipt({ visit, when, heading }: Props) {
         <Logo size={40} />
         <Label size={11} color={c.rose} style={{ marginTop: 14 }}>{heading}</Label>
         <Rule />
-        <Display size={28}>{name}</Display>
-        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v?.collection.title ?? group}</Body>
-        {!!mins && <Line label="Duration" value={fmtDuration(mins)} />}
+        <Display size={26}>{v.name}</Display>
+        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v.collection.title}</Body>
+        <Line label="Duration" value={shortDuration(v.mins)} />
         <Line label="When" value={when} />
         {reference && <Line label="Ref" value={reference} />}
         <Rule />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 }}>
-          <Poster size={30} color={c.ink}>Price</Poster>
-          <Display size={price ? 34 : 24} color={c.rose}>{fmtPrice(price)}</Display>
+          <Display size={22}>Price</Display>
+          <Display size={v.price ? 34 : 24} color={c.rose}>{fmtPrice(v.price)}</Display>
         </View>
         {charge > 0 || fee > 0 ? (
           <>
@@ -83,18 +83,18 @@ export function Receipt({ visit, when, heading }: Props) {
             {refunded > 0 && <Line label="Refunded" value={`$${refunded}`} />}
             {payment !== "refunded" && payment !== "kept" && <Line label="Pay later" value={price === null ? "Set by Yuwa" : `$${Math.max(0, price - online)}`} />}
           </>
-        ) : <Body size={12} style={{ fontFamily: font.semi, textAlign: "right" }}>Nothing to pay online</Body>}
+        ) : <Body size={12} weight="semi" style={{ textAlign: "right" }}>No booking fee</Body>}
         <Rule />
-        <Body size={12} color={c.muted} style={{ textAlign: "center" }}>
-          {fee > 0 ? `Cancel ${visit.changeHours ?? settings.freeChangeHours} hours or more before for a refund. ` : ""}{book.receiptNote}
+        <Body size={12} leading={1.5} color={c.muted} style={{ textAlign: "center" }}>
+          {fee > 0 ? `Fee refunded if you cancel ${policy.freeChangeHours} hours or more before. ` : ""}A 15% surcharge applies on public holidays. Final price is confirmed by Yuwa.
         </Body>
         <Rule />
         <Barcode />
-        <Italic style={{ textAlign: "center", fontSize: 18, marginTop: 10 }}>{book.signoff}</Italic>
+        <Body size={18} style={{ textAlign: "center", marginTop: 10 }}><Accent>See you in the chair</Accent></Body>
       </View>
       {width > 0 && <Torn width={width} flip />}
       <View style={{ position: "absolute", right: -6, top: -34 }}>
-        <Sticker kind={v?.collection.slug === "makeup" ? "makeup" : "braid"} size={104} />
+        <Sticker kind={v.collection.slug === "makeup" ? "makeup" : "braid"} size={100} />
       </View>
     </View>
   );
