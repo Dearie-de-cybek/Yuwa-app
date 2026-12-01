@@ -17,6 +17,7 @@ import type { WorkItem } from "@/content/work";
 import { useContent } from "@/lib/content";
 import { dateParts, hourRange, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
+import { checkoutAmount } from "@/lib/visit-payment";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
 import { c, radius, shadow } from "@/theme";
 
@@ -42,7 +43,7 @@ function NextVisit({ visit }: { visit: Visit }) {
         <Label size={9} color={c.rose}>{visit.status === "pending" ? "Pay to confirm" : "Your next visit"}</Label>
         <Body size={15} weight="semi" numberOfLines={1}>{v.name}</Body>
         <Body size={12} color={c.muted} numberOfLines={1}>
-          {t12(visit.time)} · {visit.status === "pending" ? `$${visit.fee} fee due` : `prep ${visit.prepDone.length} of ${prep} done`}
+          {t12(visit.time)} · {visit.status === "pending" ? `$${checkoutAmount(visit)} due` : `prep ${visit.prepDone.length} of ${prep} done`}
         </Body>
       </View>
       <Icon name="next" color={c.muted} size={20} />

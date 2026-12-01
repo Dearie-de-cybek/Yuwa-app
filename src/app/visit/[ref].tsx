@@ -16,18 +16,14 @@ import { prettyDate, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
 import { useVisitSync } from "@/lib/use-visit-sync";
+import { cancellationAmounts, checkoutAmount, heldAmount } from "@/lib/visit-payment";
 import { isUpcoming } from "@/lib/visits";
 import { c } from "@/theme";
-
-/** Money held from the online payment. */
-const held = (v: Visit) => (v.charge ?? v.fee) - (v.refunded ?? 0);
-/** What cancelling now would send back. */
-const refundDue = (v: Visit) => v.refundAmount ?? (v.refundIfCancel ? v.fee : 0);
 
 function outcome(v: Visit) {
   const back = v.refunded ?? v.fee;
   if (v.payment === "refunded") return `$${back} has been refunded. Your bank decides how soon it appears.`;
-  if (v.payment === "kept") return `$${held(v)} was kept as the cancellation fee.${v.refunded ? ` $${v.refunded} has been refunded.` : ""}`;
+  if (v.payment === "kept") return `$${heldAmount(v)} was kept as the cancellation fee.${v.refunded ? ` $${v.refunded} has been refunded.` : ""}`;
   if (v.payment === "refund_failed") return "Your refund hasn't gone through yet. Yuwa will follow up.";
   return v.status === "expired" ? "The payment wasn't made in time, so the slot was released." : "Nothing was charged online.";
 }
@@ -80,7 +76,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
   }
   const pay = () => run(async () => { await WebBrowser.openBrowserAsync(visit.checkoutUrl!); await refresh(visit); });
   const cancel = () => run(async () => {
-    const r = await changeBooking(visit.ref, visit.token, { action: "cancel", expectAmount: refundDue(visit) });
+    const r = await changeBooking(visit.ref, visit.token, { action: "cancel", expectAmount: cancellationAmounts(visit).refund });
     await apply(visit, r.booking); setMode("view");
   });
   const openMove = () => run(async () => {
@@ -120,7 +116,9 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
     ) : undefined;
 
   const done = prep.filter((p) => visit.prepDone.includes(p)).length;
-  const next = visit.status === "pending" ? `Next: pay the $${visit.fee} booking fee. Your time is held for a short while.`
+  const due = checkoutAmount(visit);
+  const { refund, kept } = cancellationAmounts(visit);
+  const next = visit.status === "pending" ? `Next: pay $${due} to confirm. Your time is held for a short while.`
     : visit.status !== "confirmed" ? outcome(visit)
     : upcoming ? (done === prep.length ? "You're all set. See you in the chair." : "Next: tick off your prep list before you come.")
     : "This appointment has passed.";
@@ -139,7 +137,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
             <Body size={14} color={c.muted}>{name}</Body>
             {visit.status === "pending" && (
               <View style={{ gap: 8, marginTop: 6 }}>
-                {visit.checkoutUrl && <Button title={`Pay $${visit.fee} to confirm`} arrow disabled={busy} onPress={pay} />}
+                {visit.checkoutUrl && <Button title={`Pay $${due} to confirm`} arrow disabled={busy} onPress={pay} />}
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <Button tone="blush" title="Check payment" disabled={busy} onPress={() => run(() => refresh(visit))} style={{ flex: 1 }} />
                   <Button tone="blush" title="Release time" disabled={busy} onPress={() => { setMsg(""); setMode("cancel"); }} style={{ flex: 1 }} />
@@ -196,9 +194,9 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
         <Enter style={[card, { padding: 20, gap: 10 }]}>
           <Display size={24}>{visit.status === "pending" ? "Release this time?" : "Cancel this booking?"}</Display>
           <Body weight="semi">
-            {visit.refundIfCancel ? `Your $${visit.fee} booking fee will be refunded.`
-              : visit.payment === "paid" ? `It is less than ${hours} hours away, so the $${visit.fee} booking fee will be kept as the cancellation fee.`
-              : "Nothing has been charged."}
+            {refund > 0 && `$${refund} will be refunded.`}
+            {kept > 0 && `${refund > 0 ? " " : ""}$${kept} will be kept as the cancellation fee.`}
+            {refund === 0 && kept === 0 && (visit.payment === "paid" ? "There is no further refund due." : "Nothing has been charged.")}
           </Body>
           <Body size={13} color={c.muted}>{prettyDate(visit.date)}, {t12(visit.time)} · {v.name}</Body>
         </Enter>

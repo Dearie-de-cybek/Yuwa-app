@@ -12,6 +12,7 @@ import { serviceImage } from "@/content/images";
 import { useContent } from "@/lib/content";
 import { dateParts, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
+import { checkoutAmount } from "@/lib/visit-payment";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
 import { c, radius } from "@/theme";
 
@@ -53,7 +54,7 @@ function Hero({ visit }: { visit: Visit }) {
       </Press>
       <View style={{ flexDirection: "row", gap: 8, paddingBottom: 2 }}>
         {canMove && <Button tone="blush" title="Reschedule" onPress={() => open(visit.ref, "move")} style={{ flex: 1 }} />}
-        <Button title={visit.status === "pending" ? `Pay $${visit.fee}` : "Open booking"} trailing="arrow" onPress={() => open(visit.ref)} style={{ flex: 1 }} />
+        <Button title={visit.status === "pending" ? `Pay $${checkoutAmount(visit)}` : "Open booking"} trailing="arrow" onPress={() => open(visit.ref)} style={{ flex: 1 }} />
       </View>
     </View>
   );
@@ -75,7 +76,7 @@ function VisitRow({ visit }: { visit: Visit }) {
       </View>
       {visit.status === "pending" && isUpcoming(visit) ? (
         <View style={{ height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.ink, justifyContent: "center", marginRight: 6 }}>
-          <Body size={13} weight="bold" color={c.butter}>Pay ${visit.fee}</Body>
+          <Body size={13} weight="bold" color={c.butter}>Pay ${checkoutAmount(visit)}</Body>
         </View>
       ) : <View style={{ marginRight: 8 }}><Icon name="next" size={18} color={c.muted} /></View>}
     </Press>

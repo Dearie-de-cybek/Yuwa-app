@@ -7,6 +7,7 @@ import { fmtPrice } from "@/content/services";
 import { shortDuration } from "@/lib/format";
 import type { Payment } from "@/lib/api";
 import type { Visit } from "@/lib/store";
+import { checkoutAmount } from "@/lib/visit-payment";
 import { c } from "@/theme";
 import { Logo } from "./logo";
 import { Sticker } from "./sticker";
@@ -56,7 +57,7 @@ export function Receipt({ visit, when, heading }: Props) {
   const price = visit.price !== undefined ? visit.price : v?.price ?? null;
   const mins = visit.mins ?? v?.mins;
   const { fee, payment, ref: reference } = visit;
-  const charge = visit.charge ?? fee;
+  const charge = checkoutAmount(visit);
   const refunded = visit.refunded ?? 0;
   const full = charge > fee;
   const online = payment === "paid" || payment === "due" ? charge - refunded : fee;
@@ -79,7 +80,7 @@ export function Receipt({ visit, when, heading }: Props) {
         </View>
         {charge > 0 || fee > 0 ? (
           <>
-            {full ? <Line label="Paid online" value={`$${charge} · ${payment === "kept" ? "Fee kept" : feeNote[payment]}`} />
+            {full ? <Line label={payment === "due" ? "Due online" : "Online payment"} value={`$${charge} · ${payment === "kept" ? "Fee kept" : feeNote[payment]}`} />
               : <Line label="Booking fee" value={`$${fee} · ${feeNote[payment]}`} />}
             {refunded > 0 && <Line label="Refunded" value={`$${refunded}`} />}
             {payment !== "refunded" && payment !== "kept" && <Line label="Pay later" value={price === null ? "Set by Yuwa" : `$${Math.max(0, price - online)}`} />}
