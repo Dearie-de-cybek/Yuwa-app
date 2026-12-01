@@ -7,7 +7,8 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "au.com.yuwahairworld.customer"
     },
     "android": {
       "adaptiveIcon": {
@@ -15,7 +16,8 @@
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "au.com.yuwahairworld.customer"
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -36,6 +38,17 @@
       ],
       "expo-web-browser"
     ],
-    "scheme": "yuwa"
+    "scheme": "yuwa",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "9f7e6581-fe3d-4bbe-80ac-b21097fac3a9"
+      }
+    },
+    "owner": "deusx"
   }
 }
