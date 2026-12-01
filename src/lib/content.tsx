@@ -18,6 +18,7 @@ function helpers(content: Content) {
   const collections: Service[] = content.services.collections;
   return {
     ...content,
+    site: { ...content.site, email: content.site.email ?? defaultContent.site.email },
     collections,
     work: content.lookbook.items,
     referencePhotos: content.lookbook.items.some((w) => isReference(w.image)),

@@ -1,7 +1,7 @@
 // Profile lives on this phone: there are no accounts yet, and the screen says so.
 import { router } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { View, type ScrollViewInstance } from "react-native";
+import { Alert, Linking, View, type ScrollViewInstance } from "react-native";
 import { Field, Group, Row, Toggle, card } from "@/components/blocks";
 import { Icon, type IconName } from "@/components/icon";
 import { Enter } from "@/components/motion";
@@ -13,6 +13,10 @@ import { isUpcoming } from "@/lib/visits";
 import { c, shadow } from "@/theme";
 
 const legal = (doc: "terms" | "privacy") => router.push({ pathname: "/legal/[doc]", params: { doc } });
+
+function emailSupport(email: string) {
+  void Linking.openURL("mailto:" + email).catch(() => Alert.alert("Email Yuwa Hair World", email));
+}
 
 function Stat({ icon, value, label, onPress }: { icon: IconName; value: number; label: string; onPress: () => void }) {
   return (
@@ -36,6 +40,7 @@ function Detail({ label, value }: { label: string; value: string }) {
 export default function Profile() {
   const { contact, setContact, visits, saved, reminders, setReminders, clearAll } = useStore();
   const { site, work } = useContent();
+  const supportEmail = site.email;
   const [form, setForm] = useState(contact);
   const [editing, setEditing] = useState(false);
   const [note, setNote] = useState("");
@@ -108,6 +113,7 @@ export default function Profile() {
         <Row icon="replay" title="Replay the intro" onPress={() => router.push("/welcome")} />
         <Row icon="doc" title="Terms & Conditions" onPress={() => legal("terms")} />
         <Row icon="doc" title="Privacy Policy" onPress={() => legal("privacy")} />
+        {supportEmail && <Row icon="info" title="Email support" hint={supportEmail} onPress={() => emailSupport(supportEmail)} />}
         <Row icon="pin" title="Studio" hint={site.address ? `${site.address.street}, ${site.address.suburb}` : site.addressNote} />
       </Group>
 
