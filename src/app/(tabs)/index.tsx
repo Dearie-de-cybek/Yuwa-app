@@ -10,9 +10,11 @@ import { Enter } from "@/components/motion";
 import { Screen, initials } from "@/components/screen";
 import { Sticker } from "@/components/sticker";
 import { Accent, Body, Display, Label, Photo, Press, RoundButton } from "@/components/ui";
-import { img, serviceImage } from "@/content/images";
-import { collections, findVariant, fmtPrice, startingPrice, type Collection } from "@/content/services";
-import { work } from "@/content/work";
+import { img } from "@/content/images";
+import { fmtPrice, startingPrice } from "@/content/services";
+import type { Service } from "@/content/model";
+import type { WorkItem } from "@/content/work";
+import { useContent } from "@/lib/content";
 import { dateParts, hourRange, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
@@ -20,9 +22,10 @@ import { c, radius, shadow } from "@/theme";
 
 const book = (params?: { collection?: string; service?: string }) => router.navigate({ pathname: "/book", params });
 const CONSULT = "59433565";
-const FRESH = [work[1], work[12], work[9], work[8], work[0], work[5], work[3], work[7]];
+const featuredLookOrder = [1, 12, 9, 8, 0, 5, 3, 7];
 
 function NextVisit({ visit }: { visit: Visit }) {
+  const { findVariant } = useContent();
   const v = findVariant(visit.serviceId);
   if (!v) return null;
   const p = dateParts(visit.date);
@@ -47,11 +50,11 @@ function NextVisit({ visit }: { visit: Visit }) {
   );
 }
 
-function ServiceCard({ col }: { col: Collection }) {
+function ServiceCard({ col }: { col: Service }) {
   const from = startingPrice(col);
   return (
     <Press onPress={() => book({ collection: col.slug })} accessibilityLabel={`${col.title}, from ${fmtPrice(from)}`} style={[card, { width: 200, padding: 8, gap: 10 }]}>
-      <Photo src={serviceImage[col.slug].src} alt="" width={400} style={{ height: 150, borderRadius: 18 }} />
+      <Photo src={col.image.src} alt="" width={400} style={{ height: 150, borderRadius: 18 }} />
       <View style={{ paddingHorizontal: 6, paddingBottom: 6, gap: 6 }}>
         <Body size={15} weight="semi" numberOfLines={1}>{col.title}</Body>
         <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between" }}>
@@ -72,8 +75,8 @@ function ServiceCard({ col }: { col: Collection }) {
 export default function Home() {
   const { visits, contact } = useStore();
   const { refreshing, pull } = useRefreshVisits();
-  const { app, settings, book: page, home, collections, work, referencePhotos, findVariant } = useContent();
-  const pick = (...at: number[]) => at.map((i) => work[i]).filter((w): w is WorkItem => !!w);
+  const { collections, work } = useContent();
+  const featuredLooks = featuredLookOrder.map((i) => work[i]).filter((w): w is WorkItem => !!w);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("All");
   const upcoming = visits.filter(isUpcoming).sort(soonestFirst);
@@ -82,7 +85,7 @@ export default function Home() {
   const letters = initials(contact.name);
   const pick = category === "All" || category === "Saved" ? null : categories[category];
   const services = collections.filter((col) => col.slug !== "care-consultation" && (!pick || pick.services.includes(col.slug)));
-  const looks = (pick ? work.filter((w) => w.category === pick.work) : FRESH).slice(0, 8);
+  const looks = (pick ? work.filter((w) => w.category === pick.work) : featuredLooks).slice(0, 8);
   const lookbook = () => router.navigate({ pathname: "/lookbook", params: { filter: category } });
 
   const search = () => {

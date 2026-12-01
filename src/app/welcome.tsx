@@ -9,15 +9,15 @@ import { BOARD, IntroArt } from "@/components/intro-art";
 import { Mark } from "@/components/logo";
 import { Enter, useTween } from "@/components/motion";
 import { Accent, Body, Button, Display, Press, RoundButton } from "@/components/ui";
-import { policy } from "@/content/policy";
+import { useContent } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { useAndroidBack } from "@/lib/use-android-back";
 import { c } from "@/theme";
 
 const slides = [
   { ground: c.blush, dark: false, title: "Find your", accent: "next look", text: "Browse braids, wigs and makeup. Tap the heart on anything you love and show it at your appointment." },
-  { ground: c.rose, dark: true, title: "Book in", accent: "three steps", text: `Choose a style, pick an open time and confirm with a $${policy.bookingFee} booking fee that comes off your price.` },
-  { ground: c.butter, dark: false, title: "Stay in", accent: "control", text: `Reminders, your prep list and easy changes. Give ${policy.freeChangeHours} hours' notice and your fee stays refundable.` },
+  { ground: c.rose, dark: true, title: "Book in", accent: "three steps", text: "Choose a style, pick an open time and confirm your booking." },
+  { ground: c.butter, dark: false, title: "Stay in", accent: "control", text: "See reminders, your prep list and booking changes." },
   { ground: c.ink, dark: true, title: "One last thing,", accent: "your name?", text: "We'll fill it in when you book. Everything stays on this phone." },
 ];
 
@@ -32,9 +32,10 @@ export default function Welcome() {
   const { width, height } = useWindowDimensions();
   const { contact, finishIntro } = useStore();
   const [i, setI] = useState(0);
-  const slides = useContent().app.welcome;
+  const { app } = useContent();
+  const pages = slides.map((slide, index) => ({ ...slide, ...app.welcome[index] }));
   const [name, setName] = useState(contact.name);
-  const s = slides[i];
+  const s = pages[i];
   const last = i === slides.length - 1;
   // 320 on the 390 x 844 design. A shorter display (an Android button bar takes 48) shortens the sheet's spare room, not the art.
   const sheet = Math.max(280, Math.min(320, height - 524));
@@ -56,7 +57,7 @@ export default function Welcome() {
 
   return (
     <View style={{ flex: 1, backgroundColor: slides[0].ground }}>
-      {slides.map((x, n) => n > 0 && <Ground key={x.accent} color={x.ground} on={i >= n} />)}
+      {pages.map((x, n) => n > 0 && <Ground key={x.accent} color={x.ground} on={i >= n} />)}
       <StatusBar style={s.dark ? "light" : "dark"} />
       <KeyboardAvoidingView behavior={Platform.OS === "web" ? undefined : "padding"} style={{ flex: 1 }} {...swipe.panHandlers}>
         <View onLayout={(e) => { const h = e.nativeEvent.layout.height; setRoom((r) => Math.max(r, h)); }} style={{ flex: 1, overflow: "hidden", alignItems: "center" }}>
@@ -76,7 +77,7 @@ export default function Welcome() {
 
         <View style={{ backgroundColor: c.white, borderTopLeftRadius: 36, borderTopRightRadius: 36, paddingTop: 26, paddingHorizontal: 24, paddingBottom: insets.bottom + 16, gap: 14, minHeight: last ? sheet + 50 : sheet }}>
           <View accessible accessibilityLabel={`Screen ${i + 1} of ${slides.length}`} style={{ flexDirection: "row", gap: 6, width: 120 }}>
-            {slides.map((x, n) => <Progress key={x.accent} value={n <= i ? 1 : 0} style={{ flex: 1, height: 5 }} />)}
+            {pages.map((x, n) => <Progress key={x.accent} value={n <= i ? 1 : 0} style={{ flex: 1, height: 5 }} />)}
           </View>
           <Enter key={i} x={20} y={0} style={{ gap: 14 }}>
             <View accessibilityLiveRegion="polite" style={{ gap: 12 }}>

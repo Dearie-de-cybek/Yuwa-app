@@ -9,7 +9,7 @@ import { Enter } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { Body, Button, Display, Label, Photo, Press } from "@/components/ui";
 import { serviceImage } from "@/content/images";
-import { findVariant } from "@/content/services";
+import { useContent } from "@/lib/content";
 import { dateParts, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
@@ -19,6 +19,7 @@ const open = (ref: string, action?: "move") => router.push({ pathname: "/visit/[
 const shown = (visit: Visit) => (!isUpcoming(visit) && visit.status === "confirmed" ? "done" : visit.status);
 
 function Hero({ visit }: { visit: Visit }) {
+  const { findVariant } = useContent();
   const v = findVariant(visit.serviceId);
   if (!v) return null;
   const p = dateParts(visit.date);
@@ -59,6 +60,7 @@ function Hero({ visit }: { visit: Visit }) {
 }
 
 function VisitRow({ visit }: { visit: Visit }) {
+  const { findVariant } = useContent();
   const v = findVariant(visit.serviceId);
   return (
     <Press onPress={() => open(visit.ref)} sink={0.98} accessibilityLabel={`${v?.name ?? "Appointment"}, ${prettyDate(visit.date)}`}
@@ -83,7 +85,6 @@ function VisitRow({ visit }: { visit: Visit }) {
 export default function Visits() {
   const { visits, ready } = useStore();
   const { offline, refreshing, pull } = useRefreshVisits();
-  const { app, book, lookbook } = useContent();
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const upcoming = visits.filter(isUpcoming).sort(soonestFirst);
   const past = visits.filter((v) => !isUpcoming(v)).sort(soonestFirst).reverse();

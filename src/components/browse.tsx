@@ -2,9 +2,10 @@
 import { router } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ScrollView, TextInput, View, type TextInputProps } from "react-native";
-import { bySlug, fmtPrice, startingPrice } from "@/content/services";
+import { fmtPrice, startingPrice, type Collection } from "@/content/services";
 import { img, serviceImage } from "@/content/images";
 import type { WorkItem } from "@/content/work";
+import { useContent } from "@/lib/content";
 import { c, font, radius, shadow } from "@/theme";
 import { Heart } from "./heart";
 import { Icon } from "./icon";
@@ -64,14 +65,14 @@ export function Chips<T extends string>({ options, value, onChange, tone = "rose
 
 const heights = { tall: 240, portrait: 215, square: 190, landscape: 160 };
 
-export function priceFrom(slug: string) {
-  const service = bySlug(slug);
+function priceFrom(service: Collection | undefined) {
   const from = service ? startingPrice(service) : null;
   return from === null ? "Price at booking" : `From ${fmtPrice(from)}`;
 }
 
 /** Two staggered columns; each next photo goes to whichever column is shorter. */
 export function LookGrid({ items }: { items: WorkItem[] }) {
+  const { bySlug } = useContent();
   const cols: [WorkItem, number][][] = [[], []];
   const used = [0, 0];
   items.forEach((w, order) => { const i = used[0] <= used[1] ? 0 : 1; cols[i].push([w, order]); used[i] += heights[w.ratio] + 62; });
@@ -82,10 +83,10 @@ export function LookGrid({ items }: { items: WorkItem[] }) {
           {col.map(([w, order]) => (
             <Enter key={w.id} index={order}>
               <Press onPress={() => router.push({ pathname: "/look/[id]", params: { id: w.id } })} accessibilityLabel={`View ${w.title}`} style={{ gap: 8 }}>
-                <Photo src={w.src!} alt={w.alt} width={500} style={{ height: heights[w.ratio], borderRadius: 20 }} />
+                <Photo src={w.image.src} alt={w.image.alt} width={500} style={{ height: heights[w.ratio], borderRadius: 20 }} />
                 <View style={{ paddingHorizontal: 4 }}>
                   <Body size={14} weight="semi" numberOfLines={1}>{w.title}</Body>
-                  <Body size={12} color={c.muted}>{priceFrom(w.service)}</Body>
+                  <Body size={12} color={c.muted}>{priceFrom(bySlug(w.service))}</Body>
                 </View>
               </Press>
               <View style={{ position: "absolute", right: 10, top: 10 }}><Heart id={w.id} title={w.title} /></View>

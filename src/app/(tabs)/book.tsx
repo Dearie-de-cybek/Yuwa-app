@@ -12,8 +12,9 @@ import { Screen } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
 import { Body, Button, Display, Photo, Press } from "@/components/ui";
 import { serviceImage } from "@/content/images";
-import { feeFor, feeSummary, policy } from "@/content/policy";
-import { bySlug, collections, findVariant, fmtPrice, startingPrice, type Collection } from "@/content/services";
+import { canPayFull, type Service } from "@/content/model";
+import { useContent } from "@/lib/content";
+import { fmtPrice, startingPrice } from "@/content/services";
 import { ApiError, createBooking, getAvailability, type Availability } from "@/lib/api";
 import { addMinutes, hourRange, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
@@ -24,11 +25,11 @@ import { c, radius, shadow } from "@/theme";
 const STEPS = ["Style", "Time", "Confirm"];
 const CONSULT = 59433565;
 
-function CollectionRow({ col, onPress }: { col: Collection; onPress: () => void }) {
+function CollectionRow({ col, onPress }: { col: Service; onPress: () => void }) {
   return (
     <Press onPress={onPress} sink={0.98} accessibilityLabel={`${col.title}, ${col.variants.length} options, from ${fmtPrice(startingPrice(col))}`}
       style={[card, { flexDirection: "row", alignItems: "center", gap: 12, padding: 8, paddingRight: 12 }]}>
-      <Photo src={serviceImage[col.slug].src} alt="" width={300} style={{ width: 92, height: 100, borderRadius: 18 }} />
+      <Photo src={col.image.src} alt="" width={300} style={{ width: 92, height: 100, borderRadius: 18 }} />
       <View style={{ flex: 1, gap: 4 }}>
         <Body size={15} weight="bold" style={{ lineHeight: 19 }}>{col.title}</Body>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -79,7 +80,7 @@ export default function Book() {
   const [form, setForm] = useState({ ...contact, extensionColour: "", notes: "" });
   const [agreed, setAgreed] = useState(false);
   const [payFull, setPayFull] = useState(false);
-  const { collections, settings, book: page, app, findVariant, bySlug, feeFor } = useContent();
+  const { collections, settings, book: page, findVariant, bySlug, feeFor } = useContent();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0); // bumps on every restart, so choosing the same service again reloads it
@@ -168,7 +169,7 @@ export default function Book() {
     <View style={{ borderRadius: 28, backgroundColor: c.white, padding: 12, gap: 8, boxShadow: shadow.float }}>
       {problem}
       {!agreed && <Body size={12} color={c.muted} style={{ textAlign: "center" }}>Tick the agreement above to continue.</Body>}
-      <Button title={busy ? "Working…" : fee ? `Pay $${fee} & confirm` : "Confirm booking"} arrow disabled={busy || !agreed} onPress={confirm} />
+      <Button title={busy ? "Working…" : charge ? `Pay $${charge} & confirm` : "Confirm booking"} arrow disabled={busy || !agreed} onPress={confirm} />
     </View>
   ) : undefined;
 
@@ -202,7 +203,7 @@ export default function Book() {
       {group && (
         <View key={group.slug} style={{ gap: 16 }}>
           <Enter>
-            <Photo src={serviceImage[group.slug].src} alt={serviceImage[group.slug].alt} width={900} top="24%" style={{ height: 180, borderRadius: radius.card }} />
+            <Photo src={group.image.src} alt={group.image.alt} width={900} top="24%" style={{ height: 180, borderRadius: radius.card }} />
           </Enter>
           <Body size={14} leading={1.5} color={c.muted}>{group.blurb}</Body>
           <Enter index={1}>
@@ -249,17 +250,26 @@ export default function Book() {
             <Field label="Mobile" value={form.phone} onChangeText={(phone) => setForm({ ...form, phone })} autoComplete="tel" keyboardType="phone-pad" />
             <Field label="Extension colour" optional value={form.extensionColour} onChangeText={(extensionColour) => setForm({ ...form, extensionColour })} />
             <Field label="Notes" optional placeholder="Current style, anything we should know" value={form.notes} onChangeText={(notes) => setForm({ ...form, notes })} multiline />
+            {offerFull && (
+              <View accessibilityRole="radiogroup" style={{ gap: 8 }}>
+                <Body size={13} weight={"bold"} color={c.rose}>How much to pay now</Body>
+                {([[false, fee ? `Booking fee, $${fee}` : "Nothing now"], [true, `Full price, $${v.price}`]] as const).map(([value, label]) => (
+                  <Press key={label} onPress={() => setPayFull(value)} accessibilityRole="radio" accessibilityState={{ checked: payFull === value }}
+                    style={[card, { borderColor: payFull === value ? c.rose : c.blush }]}><Body size={14}>{label}</Body></Press>
+                ))}
+              </View>
+            )}
           </View>
           {fee > 0 && (
             <View style={{ backgroundColor: c.butter, borderRadius: radius.card, padding: 18, gap: 6 }}>
               <Display size={19}>Fee and cancelling</Display>
-              {feeSummary.map((line) => <Body key={line} size={13} leading={1.45}>• {line}</Body>)}
+              {[...page.feeSummary, ...(offerFull ? [page.fullPayNote] : [])].map((line) => <Body key={line} size={13} leading={1.45}>• {line}</Body>)}
             </View>
           )}
           <Press onPress={() => { setAgreed(!agreed); setError(""); }} accessibilityRole="checkbox" accessibilityState={{ checked: agreed }} sink={0.99}
             style={{ flexDirection: "row", gap: 12, minHeight: 44 }}>
             <Check on={agreed} />
-            <Body size={13} leading={1.45} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${policy.freeChangeHours}-hour cancellation rule` : ""}.</Body>
+            <Body size={13} leading={1.45} style={{ flex: 1 }}>I agree to the Terms &amp; Conditions and Privacy Policy{fee ? `, including the $${fee} booking fee and the ${settings.freeChangeHours}-hour cancellation rule` : ""}.</Body>
           </Press>
           <LegalLinks />
         </Enter>

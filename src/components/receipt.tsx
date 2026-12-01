@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
-import { feeFor, policy } from "@/content/policy";
-import { findVariant, fmtPrice } from "@/content/services";
+import { useContent } from "@/lib/content";
+import { fmtPrice } from "@/content/services";
 import { shortDuration } from "@/lib/format";
 import type { Payment } from "@/lib/api";
+import type { Visit } from "@/lib/store";
 import { c } from "@/theme";
 import { Logo } from "./logo";
 import { Sticker } from "./sticker";
@@ -66,15 +67,15 @@ export function Receipt({ visit, when, heading }: Props) {
         <Logo size={40} />
         <Label size={11} color={c.rose} style={{ marginTop: 14 }}>{heading}</Label>
         <Rule />
-        <Display size={26}>{v.name}</Display>
-        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v.collection.title}</Body>
-        <Line label="Duration" value={shortDuration(v.mins)} />
+        <Display size={26}>{name}</Display>
+        <Body size={13} color={c.muted} style={{ marginBottom: 14 }}>{v?.collection.title ?? group}</Body>
+        {mins !== undefined && <Line label="Duration" value={shortDuration(mins)} />}
         <Line label="When" value={when} />
         {reference && <Line label="Ref" value={reference} />}
         <Rule />
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 12 }}>
           <Display size={22}>Price</Display>
-          <Display size={v.price ? 34 : 24} color={c.rose}>{fmtPrice(v.price)}</Display>
+          <Display size={price ? 34 : 24} color={c.rose}>{fmtPrice(price)}</Display>
         </View>
         {charge > 0 || fee > 0 ? (
           <>
@@ -86,7 +87,7 @@ export function Receipt({ visit, when, heading }: Props) {
         ) : <Body size={12} weight="semi" style={{ textAlign: "right" }}>No booking fee</Body>}
         <Rule />
         <Body size={12} leading={1.5} color={c.muted} style={{ textAlign: "center" }}>
-          {fee > 0 ? `Fee refunded if you cancel ${policy.freeChangeHours} hours or more before. ` : ""}A 15% surcharge applies on public holidays. Final price is confirmed by Yuwa.
+          {fee > 0 ? `Fee refunded if you cancel ${visit.changeHours ?? settings.freeChangeHours} hours or more before. ` : ""}{book.receiptNote}
         </Body>
         <Rule />
         <Barcode />
@@ -94,7 +95,7 @@ export function Receipt({ visit, when, heading }: Props) {
       </View>
       {width > 0 && <Torn width={width} flip />}
       <View style={{ position: "absolute", right: -6, top: -34 }}>
-        <Sticker kind={v.collection.slug === "makeup" ? "makeup" : "braid"} size={100} />
+        <Sticker kind={v?.collection.slug === "makeup" ? "makeup" : "braid"} size={100} />
       </View>
     </View>
   );

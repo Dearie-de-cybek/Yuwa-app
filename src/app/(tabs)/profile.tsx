@@ -7,7 +7,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { Enter } from "@/components/motion";
 import { Screen, initials } from "@/components/screen";
 import { Body, Button, Display, Press } from "@/components/ui";
-import { site } from "@/content/site";
+import { useContent } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { isUpcoming } from "@/lib/visits";
 import { c, shadow } from "@/theme";

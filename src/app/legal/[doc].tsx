@@ -11,8 +11,8 @@ export default function Legal() {
   const { legal } = useContent();
   const page = doc === "privacy" ? legal.privacy : legal.terms;
   return (
-    <Screen title={page.title} subtitle={`Version ${policy.version}`} back={goBack} standalone>
-      {legalIsDraft && <Notice icon="info">Draft. Yuwa&apos;s legal business details and a legal review are still to come.</Notice>}
+    <Screen title={page.title} subtitle={`Version ${legal.version}`} back={goBack} standalone>
+      {legal.draft && <Notice icon="info">Draft. Yuwa&apos;s legal business details and a legal review are still to come.</Notice>}
       <Body leading={1.5}>{page.intro}</Body>
       {page.sections.map((s, i) => (
         <View key={s.heading} style={{ gap: 8, marginTop: 8 }}>

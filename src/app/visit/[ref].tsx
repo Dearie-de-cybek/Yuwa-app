@@ -10,9 +10,6 @@ import { Receipt } from "@/components/receipt";
 import { Screen, goBack } from "@/components/screen";
 import { SlotPicker } from "@/components/slot-picker";
 import { Accent, Body, Button, Display, Press } from "@/components/ui";
-import { policy } from "@/content/policy";
-import { findVariant } from "@/content/services";
-import { site } from "@/content/site";
 import { ApiError, changeBooking, getBooking } from "@/lib/api";
 import { useContent } from "@/lib/content";
 import { prettyDate, t12 } from "@/lib/format";
@@ -122,7 +119,6 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
       <Button title="Book again" arrow onPress={() => router.navigate({ pathname: "/book", params: { service: String(visit.serviceId) } })} />,
     ) : undefined;
 
-  const prep = v.collection.prep;
   const done = prep.filter((p) => visit.prepDone.includes(p)).length;
   const next = visit.status === "pending" ? `Next: pay the $${visit.fee} booking fee. Your time is held for a short while.`
     : visit.status !== "confirmed" ? outcome(visit)
@@ -140,7 +136,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
           <Enter style={[card, { padding: 20, gap: 10 }]}>
             <StatusPill status={!upcoming && visit.status === "confirmed" ? "done" : visit.status} />
             <Display>{prettyDate(visit.date)}, <Accent>{t12(visit.time)}</Accent></Display>
-            <Body size={14} color={c.muted}>{v.collection.title}: {v.name}</Body>
+            <Body size={14} color={c.muted}>{name}</Body>
             {visit.status === "pending" && (
               <View style={{ gap: 8, marginTop: 6 }}>
                 {visit.checkoutUrl && <Button title={`Pay $${visit.fee} to confirm`} arrow disabled={busy} onPress={pay} />}
@@ -157,7 +153,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
               </View>
             )}
             {upcoming && visit.status === "confirmed" && !visit.canReschedule && (
-              <Body size={12} color={c.muted}>Online rescheduling is available once, {policy.freeChangeHours} hours or more before. {contactLine} with your reference for other changes.</Body>
+              <Body size={12} color={c.muted}>Online rescheduling is available once, {hours} hours or more before. {contactLine} with your reference for other changes.</Body>
             )}
           </Enter>
 
@@ -188,7 +184,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
           )}
 
           <Enter index={3}>
-            <Receipt serviceId={v.id} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`} reference={visit.ref} payment={visit.payment}
+            <Receipt visit={visit} when={`${prettyDate(visit.date)}, ${t12(visit.time)}`}
               heading={visit.status === "confirmed" ? "Booked" : visit.status === "pending" ? "Awaiting payment" : "Not booked"} />
           </Enter>
 
@@ -201,7 +197,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
           <Display size={24}>{visit.status === "pending" ? "Release this time?" : "Cancel this booking?"}</Display>
           <Body weight="semi">
             {visit.refundIfCancel ? `Your $${visit.fee} booking fee will be refunded.`
-              : visit.payment === "paid" ? `It is less than ${policy.freeChangeHours} hours away, so the $${visit.fee} booking fee will be kept as the cancellation fee.`
+              : visit.payment === "paid" ? `It is less than ${hours} hours away, so the $${visit.fee} booking fee will be kept as the cancellation fee.`
               : "Nothing has been charged."}
           </Body>
           <Body size={13} color={c.muted}>{prettyDate(visit.date)}, {t12(visit.time)} · {v.name}</Body>
@@ -211,7 +207,7 @@ function Detail({ visit, startMoving }: { visit: Visit; startMoving: boolean }) 
       {mode === "move" && days && (
         <>
           <Body size={13} color={c.muted}>You can reschedule once. Your booking fee moves with you.</Body>
-          {visit.payment === "paid" && <Body size={13} weight="semi">If the new time is less than {policy.freeChangeHours} hours away, the fee can no longer be refunded.</Body>}
+          {visit.payment === "paid" && <Body size={13} weight="semi">If the new time is less than {hours} hours away, the fee can no longer be refunded.</Body>}
           {Object.keys(days).length === 0 ? <Body>No other times are open. {contactLine}.</Body>
             : <SlotPicker days={days} date={date} time={time} onDate={(d) => { setDate(d); setTime(null); }} onTime={setTime} />}
         </>
