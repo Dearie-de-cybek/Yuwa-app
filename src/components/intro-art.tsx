@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import { View, type ViewStyle } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { img } from "@/content/images";
-import { policy } from "@/content/policy";
-import { bySlug, fmtPrice, startingPrice } from "@/content/services";
+import { useContent } from "@/lib/content";
+import { fmtPrice, startingPrice } from "@/content/services";
 import { c, shadow } from "@/theme";
 import { Check } from "./blocks";
 import { Icon, Sparkle } from "./icon";
@@ -44,6 +44,7 @@ function Card({ src, caption, width, height }: { src: string; caption: string; w
 }
 
 function Looks() {
+  const { bySlug } = useContent();
   const braids = bySlug("goddess-boho-braids");
   return (
     <>
@@ -77,6 +78,7 @@ const Num = ({ n, bg, fg, size = 34 }: { n: number; bg: string; fg: string; size
 );
 
 function Booking() {
+  const { settings } = useContent();
   const tile = { backgroundColor: c.white, borderRadius: 20, boxShadow: shadow.float } as const;
   return (
     <>
@@ -102,7 +104,7 @@ function Booking() {
       <Piece at={{ left: 34, top: 410 }} tilt={-3} order={5} bob={5}>
         <View style={[tile, { backgroundColor: c.butter, flexDirection: "row", alignItems: "center", gap: 10, padding: 12, paddingRight: 16 }]}>
           <Num n={3} bg={c.ink} fg={c.butter} />
-          <View><T size={14} weight="bold">${policy.bookingFee} to confirm</T><T size={11}>comes off your price</T></View>
+          <View><T size={14} weight="bold">${settings.bookingFee} to confirm</T><T size={11}>comes off your price</T></View>
         </View>
       </Piece>
       <Star left={300} top={150} size={20} order={2} color={c.butter} />

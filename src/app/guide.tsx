@@ -4,12 +4,12 @@ import { Group, Numbered, Row, Section, card } from "@/components/blocks";
 import { Enter } from "@/components/motion";
 import { Screen, goBack } from "@/components/screen";
 import { Body, Button, Photo } from "@/components/ui";
-import { feeSummary, policy } from "@/content/policy";
+import { useContent } from "@/lib/content";
 import { chapters } from "@/content/story";
 import { c, radius } from "@/theme";
 
 export default function Guide() {
-  const { settings, book, home } = useContent();
+  const { settings, book } = useContent();
   const lines = settings.allowFullPayment ? [...book.feeSummary, book.fullPayNote] : book.feeSummary;
   return (
     <Screen title="How it works" subtitle="Booking, fees and your visit" back={goBack} standalone
@@ -25,7 +25,7 @@ export default function Guide() {
       </Enter>
       <Section title="Fee and cancelling" />
       <Enter index={1} style={{ backgroundColor: c.butter, borderRadius: radius.card, padding: 18, gap: 8 }}>
-        {feeSummary.map((s) => <Body key={s} size={14} leading={1.45}>• {s}</Body>)}
+        {lines.map((s) => <Body key={s} size={14} leading={1.45}>• {s}</Body>)}
       </Enter>
       <Section title="A day in the chair" />
       <Enter index={2}>

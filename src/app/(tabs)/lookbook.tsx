@@ -7,19 +7,19 @@ import { Icon } from "@/components/icon";
 import { Enter } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { Body, Button, Press } from "@/components/ui";
-import { bySlug } from "@/content/services";
-import { work } from "@/content/work";
+import { useContent } from "@/lib/content";
 import { useStore } from "@/lib/store";
 import { c, radius } from "@/theme";
 
 const names = ["All", "Saved", ...Object.keys(categories)] as Category[];
 const toCategory = (value: string | undefined): Category =>
   names.find((n) => n === value) ?? (Object.entries(categories).find(([, v]) => v.work === value)?.[0] as Category | undefined) ?? "All";
-const services = [...new Set(work.map((w) => w.service))];
 
 export default function Lookbook() {
   const params = useLocalSearchParams<{ filter?: string; q?: string }>();
   const { saved } = useStore();
+  const { work, bySlug } = useContent();
+  const services = [...new Set(work.map((w) => w.service))];
   const [filter, setFilter] = useState<Category>("All");
   const [query, setQuery] = useState("");
   const [service, setService] = useState("any");

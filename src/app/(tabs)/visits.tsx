@@ -9,9 +9,10 @@ import { Enter } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { Body, Button, Display, Label, Photo, Press } from "@/components/ui";
 import { serviceImage } from "@/content/images";
-import { findVariant } from "@/content/services";
+import { useContent } from "@/lib/content";
 import { dateParts, prettyDate, shortDuration, t12 } from "@/lib/format";
 import { useStore, type Visit } from "@/lib/store";
+import { checkoutAmount } from "@/lib/visit-payment";
 import { isUpcoming, soonestFirst, useRefreshVisits } from "@/lib/visits";
 import { c, radius } from "@/theme";
 
@@ -19,6 +20,7 @@ const open = (ref: string, action?: "move") => router.push({ pathname: "/visit/[
 const shown = (visit: Visit) => (!isUpcoming(visit) && visit.status === "confirmed" ? "done" : visit.status);
 
 function Hero({ visit }: { visit: Visit }) {
+  const { findVariant } = useContent();
   const v = findVariant(visit.serviceId);
   if (!v) return null;
   const p = dateParts(visit.date);
@@ -52,13 +54,14 @@ function Hero({ visit }: { visit: Visit }) {
       </Press>
       <View style={{ flexDirection: "row", gap: 8, paddingBottom: 2 }}>
         {canMove && <Button tone="blush" title="Reschedule" onPress={() => open(visit.ref, "move")} style={{ flex: 1 }} />}
-        <Button title={visit.status === "pending" ? `Pay $${visit.fee}` : "Open booking"} trailing="arrow" onPress={() => open(visit.ref)} style={{ flex: 1 }} />
+        <Button title={visit.status === "pending" ? `Pay $${checkoutAmount(visit)}` : "Open booking"} trailing="arrow" onPress={() => open(visit.ref)} style={{ flex: 1 }} />
       </View>
     </View>
   );
 }
 
 function VisitRow({ visit }: { visit: Visit }) {
+  const { findVariant } = useContent();
   const v = findVariant(visit.serviceId);
   return (
     <Press onPress={() => open(visit.ref)} sink={0.98} accessibilityLabel={`${v?.name ?? "Appointment"}, ${prettyDate(visit.date)}`}
@@ -73,7 +76,7 @@ function VisitRow({ visit }: { visit: Visit }) {
       </View>
       {visit.status === "pending" && isUpcoming(visit) ? (
         <View style={{ height: 40, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: c.ink, justifyContent: "center", marginRight: 6 }}>
-          <Body size={13} weight="bold" color={c.butter}>Pay ${visit.fee}</Body>
+          <Body size={13} weight="bold" color={c.butter}>Pay ${checkoutAmount(visit)}</Body>
         </View>
       ) : <View style={{ marginRight: 8 }}><Icon name="next" size={18} color={c.muted} /></View>}
     </Press>
@@ -83,7 +86,6 @@ function VisitRow({ visit }: { visit: Visit }) {
 export default function Visits() {
   const { visits, ready } = useStore();
   const { offline, refreshing, pull } = useRefreshVisits();
-  const { app, book, lookbook } = useContent();
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const upcoming = visits.filter(isUpcoming).sort(soonestFirst);
   const past = visits.filter((v) => !isUpcoming(v)).sort(soonestFirst).reverse();

@@ -10,9 +10,8 @@ import { Icon } from "@/components/icon";
 import { Enter, native, useReduceMotion } from "@/components/motion";
 import { Screen } from "@/components/screen";
 import { Accent, Body, Button, Display, Photo, Press, RoundButton } from "@/components/ui";
-import { bySlug, fmtPrice, startingPrice } from "@/content/services";
-import { feeFor } from "@/content/policy";
-import { work } from "@/content/work";
+import { fmtPrice, startingPrice } from "@/content/services";
+import { useContent } from "@/lib/content";
 import { hourRange, shortDuration } from "@/lib/format";
 import { c, shadow } from "@/theme";
 
@@ -27,7 +26,7 @@ export default function Look() {
   const scroll = useRef<ScrollViewInstance>(null);
   const [y] = useState(() => new Animated.Value(0));
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [id]);
-  const { work, bySlug } = useContent();
+  const { work, bySlug, feeFor } = useContent();
   const w = work.find((x) => x.id === id);
   if (!w) return <Screen title="Look" back={close} standalone><Body>That look is no longer here.</Body></Screen>;
 
@@ -47,7 +46,7 @@ export default function Look() {
         { translateY: y.interpolate({ inputRange: [-photoHeight, 0, photoHeight], outputRange: [0, 0, -photoHeight / 2], extrapolate: "clamp" }) },
         { scale: y.interpolate({ inputRange: [-photoHeight, 0], outputRange: [1.8, 1], extrapolate: "clamp" }) },
       ] }}>
-        <Photo src={w.src!} alt={w.alt} width={1000} top="20%" style={{ flex: 1 }} />
+        <Photo src={w.image.src} alt={w.image.alt} width={1000} top="20%" style={{ flex: 1 }} />
       </Animated.View>
 
       <Animated.ScrollView ref={scroll as never} showsVerticalScrollIndicator={false} scrollEventThrottle={16}
@@ -89,7 +88,7 @@ export default function Look() {
               ))}
             </View>
           )}
-          {w.ref && <Body size={11} color={c.muted}>Reference photo by {w.ref.author} / Unsplash. Not Yuwa&apos;s work.</Body>}
+          {w.image.author && <Body size={11} color={c.muted}>Reference photo by {w.image.author} / Unsplash. Not Yuwa&apos;s work.</Body>}
           <View style={{ gap: 14, marginTop: 8 }}>
             <Section title="More like this" />
             <LookGrid items={more} />
